@@ -2407,3 +2407,25 @@ em.down{background:color-mix(in srgb,var(--bad-fg) 13%,transparent)}
 .fb-act{display:flex;gap:6px;flex-wrap:wrap}
 .fb-it.st-resolved,.fb-it.st-dismissed{opacity:.75}
 @media(max-width:700px){.fb-sum{grid-template-columns:minmax(0,1fr)}}
+
+/* ═══ ویرایشِ گزارش — پایداری با متنِ بلند + کارتی روی موبایل ═══ */
+.rep-edit .ri-ttl{overflow-wrap:anywhere;max-width:100%}
+.rep-edit td.ri-title{min-width:220px}
+#kw-table{min-width:0;width:100%}
+#kw-table th:nth-child(2){width:96px!important}
+@media(max-width:760px){
+  .card.glass table.rep-edit{min-width:0!important}
+  .rep-edit thead{display:none}
+  .rep-edit,.rep-edit tbody{display:block;width:100%}
+  .rep-edit tr[data-row]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px 12px;border-bottom:1px solid var(--stroke-soft)}
+  .rep-edit tr[id^="desc-"]{display:block}
+  .rep-edit tr[id^="desc-"][style*="none"]{display:none!important}
+  .rep-edit tr[id^="desc-"] td{display:block}
+  .card.glass .rep-edit tr[data-row] td{display:flex;flex-direction:column;border:0!important;padding:0;min-width:0}
+  .rep-edit td.ri-title{grid-column:1/-1;flex-direction:row!important;flex-wrap:wrap;align-items:center;gap:6px;font-weight:600}
+  .card.glass .rep-edit tr[data-row] td[data-l]::before{display:block!important;content:attr(data-l);font-size:11px;color:var(--text-faint);margin-bottom:2px}
+  .rep-edit .ri-in{border:1px solid var(--stroke-soft);border-radius:8px;padding:7px 8px;background:var(--fill)}
+  .rep-edit td.ri-asg{grid-column:1/3}
+  .rep-edit td.ri-act{flex-direction:row!important;align-items:flex-end;justify-content:flex-end;gap:6px}
+  .rep-edit .ri-url{max-width:100%;flex:1 1 160px;margin:0}
+}
