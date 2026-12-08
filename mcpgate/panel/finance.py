@@ -1,6 +1,13 @@
-"""ابزارهای تراکنشِ MCPِ پنل — **فقط پیشنهاد** (به خواستِ کاربر ثبتِ مستقیم نداریم): `tx_suggest` یک `TxSuggestion`
-با منبعِ «MCP» می‌سازد که در جدولِ تراکنش‌ها کنارِ پیشنهادِ حافظه دیده و با یک کلیک تأیید/رد می‌شود."""
-from collections import defaultdict
+"""ابزارهای مالیِ MCPِ پنل — **فقط پیشنهاد** (به خواستِ کاربر ثبتِ مستقیم نداریم): `tx_suggest` یک `TxSuggestion`
+با منبعِ «MCP» می‌سازد که در جدولِ تراکنش‌ها کنارِ پیشنهادِ حافظه دیده و با یک کلیک تأیید/رد می‌شود.
+پیشنهاد می‌تواند **تفکیک** باشد (`splits`) — تأییدش TransactionSplitها را می‌سازد.
+
+صرفه‌جویی در توکن: خروجی‌ها جدولیِ فشرده‌اند؛ `tx_queue(group=true)` صف را بر اساسِ طرفِ حساب (شبا/کارت) گروه می‌کند
+و `tx_suggest(rules=[...])` یک قاعده را روی همهٔ تراکنش‌های بی‌تخصیصِ منطبق می‌زند (بدونِ فرستادنِ تک‌تکِ id).
+همهٔ جمع‌ها تفکیک‌آگاه‌اند (`finance.alloc`)."""
+import re
+from collections import Counter, defaultdict
+from itertools import combinations
 
 from django.db.models import Q, Sum
 
@@ -16,14 +23,52 @@ def _amt(t):
     return int((t.deposit or 0) + (t.withdrawal or 0))
 
 
+def _bank_q(v):
+    return Q(bank_account_id=v) if str(v).isdigit() else Q(bank_account__name__icontains=v)
+
+
+def _splits_cell(t, R):
+    sp = list(t.splits.all())
+    if not sp:
+        return None
+    return [[int(s.amount or 0), R.name('project', s.project_id), R.name('category', s.category_id), s.note or None] for s in sp]
+
+
+_ACCT = re.compile(r'(?<![\d.])\d{3}\.\d{3,4}\.\d{5,}\.\d{1,2}(?![\d.])|(?<!\d)\d{13,20}(?!\d)')
+
+
+def _party(t, own):
+    """کلیدِ طرفِ حساب: شبا/کارت (غیر از حساب‌های خودمان) → شمارهٔ سپرده (۸۵۶.۸۰۰.۵۳۰۵۵۶۶.۱ یا ۱۳ تا ۲۰ رقم)
+    → نامِ انتهای شرح («… - رضا اسدی»)."""
+    from core.jalali import to_en_digits
+    from finance.tx_suggest import signatures
+    sg = sorted(signatures(t.description, exclude=own))
+    if sg:
+        return sg[0]
+    d = to_en_digits(t.description or '').strip()
+    own_raw = {x[3:] for x in own}
+    for m in _ACCT.findall(d):
+        if m not in own_raw:
+            return 'ac:' + m
+    tail = d.rsplit(' - ', 1)[-1] if ' - ' in d else ''
+    return ('nm:' + tail[:40]) if tail and not any(ch.isdigit() for ch in tail) else None
+
+
+# ───────────── صفِ بی‌تخصیص ─────────────
 def tx_queue(gate, a):
     from finance.models import Transaction, TxSuggestion
-    from finance.tx_suggest import unassigned_qs
+    from finance.tx_suggest import _own_signatures, unassigned_qs
     qs = unassigned_qs().select_related('bank_account')
     if not a.get('include_suggested'):
         qs = qs.exclude(suggestion__status=TxSuggestion.PENDING)
     if a.get('bank'):
-        qs = qs.filter(Q(bank_account_id=a['bank']) if str(a['bank']).isdigit() else Q(bank_account__name__icontains=a['bank']))
+        qs = qs.filter(_bank_q(a['bank']))
+    if a.get('kind') == 'in':
+        qs = qs.filter(deposit__gt=0)
+    elif a.get('kind') == 'out':
+        qs = qs.filter(withdrawal__gt=0)
+    if a.get('group'):
+        return _queue_grouped(qs, a, _own_signatures())
     total = qs.count()
     lim, off = min(int(a.get('limit') or 30), 100), int(a.get('offset') or 0)
     rows = [[t.id, jd(t.date), t.bank_account.name, _dir(t), _amt(t), (t.description or '')[:140], t.note or None]
@@ -36,34 +81,138 @@ def tx_queue(gate, a):
         out['examples'] = table(['dir', 'amount', 'desc', 'project', 'categories', 'note'],
                                 [[_dir(t), _amt(t), (t.description or '')[:70], t.project.name if t.project_id else None,
                                   [c.name for c in t.categories.all()] or None, t.note or None] for t in ex])
-        out['next'] = 'برای هر تراکنش با tx_suggest پیشنهاد بده (project/categories با نام؛ note کوتاه؛ why یک خط). مطمئن نبودی، رد شو.'
+        out['next'] = ('برای هر تراکنش با tx_suggest پیشنهاد بده (project/categories با نام؛ note کوتاه؛ why یک خط). '
+                       'مطمئن نبودی، رد شو. صفِ بزرگ: group=true.')
     return out
+
+
+def _queue_grouped(qs, a, own):
+    """صف بر اساسِ طرفِ حساب: یک ردیف برای هر شبا/کارت/نام + سابقهٔ تخصیصِ همان طرف (از حافظه)."""
+    from finance.models import Transaction
+    from finance.tx_suggest import _assignment, signatures
+    groups = defaultdict(list)
+    for t in qs.order_by('-date', '-id'):
+        groups[(_party(t, own) or f'tx:{t.id}', _dir(t), t.bank_account.name)].append(t)
+    # سابقه: تخصیص‌های قبلیِ همان امضا (یک عبور روی تراکنش‌های تخصیص‌دار)
+    keys = {k[0] for k in groups if not k[0].startswith('tx:')}
+    hist = defaultdict(Counter)
+    if keys:
+        R = Resolver()
+        assigned = (Transaction.objects.filter(Q(project__isnull=False) | Q(categories__isnull=False) | Q(splits__isnull=False))
+                    .distinct().prefetch_related('categories', 'splits'))
+        for t in assigned:
+            sg = signatures(t.description, exclude=own)
+            p = _party(t, own)
+            hit = (sg & keys) or ({p} & keys)
+            if not hit:
+                continue
+            pids, cids = _assignment(t)
+            label = ' / '.join(filter(None, [', '.join(filter(None, (R.name('project', x) for x in pids))),
+                                             ', '.join(filter(None, (R.name('category', x) for x in cids)))]))
+            if label:
+                for k in hit:
+                    hist[(k, _dir(t))][label] += 1
+    rows = []
+    for (key, d, bank), txs in groups.items():
+        amts = [_amt(t) for t in txs]
+        h = hist.get((key, d))
+        rows.append([key if not key.startswith('tx:') else None, d, bank, len(txs), sum(amts), min(amts), max(amts),
+                     jd(txs[-1].date), jd(txs[0].date), (txs[0].description or '')[:90],
+                     [f'{lbl} ×{n}' for lbl, n in h.most_common(2)] if h else None,
+                     [t.id for t in txs][:200]])
+    rows.sort(key=lambda r: -r[4])
+    lim, off = min(int(a.get('limit') or 40), 150), int(a.get('offset') or 0)
+    return table(['party', 'dir', 'bank', 'n', 'sum', 'min', 'max', 'from', 'to', 'sample', 'history', 'ids'],
+                 rows[off:off + lim], groups=len(rows), next_offset=off + lim if off + lim < len(rows) else None,
+                 next='history = تخصیص‌های قبلیِ همین طرف. گروهِ یکدست → tx_suggest با ids یا rules.')
+
+
+# ───────────── پیشنهاد ─────────────
+def _parse_splits(R, raw, total):
+    out = []
+    for x in raw or []:
+        amt = abs(int(x.get('amount') or 0))
+        if not amt:
+            continue
+        out.append({'amount': amt,
+                    'project': R.get('project', x.get('project')) if x.get('project') else None,
+                    'category': R.get('category', x.get('category')) if x.get('category') else None,
+                    'note': str(x.get('note') or '')[:255]})
+    if not out:
+        raise ToolError('splits خالی است')
+    if total and sum(x['amount'] for x in out) > total:
+        raise ToolError(f'جمعِ تفکیک ({sum(x["amount"] for x in out):,}) از مبلغِ تراکنش ({total:,}) بیشتر است')
+    return out
+
+
+def _rule_ids(R, rule):
+    """قاعده → idهای تراکنش‌های بی‌تخصیص (بدونِ پیشنهادِ در انتظار) که با آن منطبق‌اند."""
+    from finance.models import TxSuggestion
+    from finance.tx_suggest import unassigned_qs
+    qs = unassigned_qs().exclude(suggestion__status=TxSuggestion.PENDING)
+    if not any(rule.get(k) for k in ('q', 'party', 'bank', 'ids')):
+        raise ToolError('قاعده باید حداقل یکی از q/party/bank/ids داشته باشد')
+    if rule.get('ids'):
+        qs = qs.filter(pk__in=rule['ids'])
+    for k in ('q', 'party'):
+        if rule.get(k):
+            v = str(rule[k])
+            v = v.split(':', 1)[1] if v[:3] in ('ib:', 'cd:', 'nm:', 'ac:') else v
+            qs = qs.filter(description__icontains=v)
+    if rule.get('bank'):
+        qs = qs.filter(_bank_q(rule['bank']))
+    if rule.get('kind') == 'in':
+        qs = qs.filter(deposit__gt=0)
+    elif rule.get('kind') == 'out':
+        qs = qs.filter(withdrawal__gt=0)
+    if rule.get('min'):
+        qs = qs.filter(Q(deposit__gte=rule['min']) | Q(withdrawal__gte=rule['min']))
+    if rule.get('max'):
+        qs = qs.filter(deposit__lte=rule['max'], withdrawal__lte=rule['max'])
+    if rule.get('from'):
+        qs = qs.filter(date__gte=pdate(rule['from']))
+    if rule.get('to'):
+        qs = qs.filter(date__lte=pdate(rule['to']))
+    return list(qs.values_list('id', flat=True)[:1000])
 
 
 def tx_suggest(gate, a):
     from finance.models import Transaction, TxSuggestion
     from mcpgate.panel.ctx import fake_request
-    items = a.get('items') or []
-    if not items:
-        raise ToolError('items خالی است')
+    items = list(a.get('items') or [])
     R = Resolver()
+    rule_hits = []
+    for rule in a.get('rules') or []:
+        ids = _rule_ids(R, rule)
+        rule_hits.append([rule.get('q') or rule.get('party') or rule.get('bank'), len(ids)])
+        base = {k: rule.get(k) for k in ('project', 'categories', 'category', 'note', 'why')}
+        items += [dict(base, id=i) for i in ids]
+    if not items:
+        raise ToolError('items/rules خالی است (یا قاعده با هیچ تراکنشِ بی‌تخصیصی منطبق نشد)')
+    if a.get('dry_run'):
+        return {'would_suggest': len(items), 'rules': table(['rule', 'matched'], rule_hits) if rule_hits else None,
+                'ids': [it.get('id') for it in items][:300]}
     made, errors = 0, []
     with journal.Batch(gate.organization, fake_request(gate).user, 'tx_suggest', f'{len(items)} پیشنهاد') as b:
-        for it in items[:300]:
+        for it in items[:1000]:
             try:
                 t = Transaction.objects.filter(pk=it.get('id')).first()
                 if not t:
                     raise ToolError('تراکنش نیست')
-                if t.project_id or t.categories.exists() or t.splits.exists():
+                if t.splits.exists():
+                    raise ToolError('از قبل تفکیک شده')
+                splits = _parse_splits(R, it['splits'], _amt(t)) if it.get('splits') else []
+                # پیشنهادِ تفکیک روی تراکنشِ تخصیص‌دار هم مجاز است (اصلاحِ یک تخصیصِ تک‌پروژه به چند فاکتور)
+                if not splits and (t.project_id or t.categories.exists()):
                     raise ToolError('از قبل تخصیص دارد')
-                pid = R.get('project', it.get('project')) if it.get('project') else None
-                cats = [R.get('category', c) for c in (it.get('categories') or ([it['category']] if it.get('category') else []))]
-                if not pid and not cats and not it.get('note'):
+                pid = R.get('project', it.get('project')) if it.get('project') and not splits else None
+                cats = [] if splits else [R.get('category', c) for c in (it.get('categories') or ([it['category']] if it.get('category') else []))]
+                if not pid and not cats and not splits and not it.get('note'):
                     raise ToolError('پیشنهادِ خالی')
                 s = TxSuggestion.objects.filter(transaction=t).first()
                 before = journal.snap(s) if s else None
                 s = s or TxSuggestion(transaction=t)
-                s.source, s.project_id, s.categories = TxSuggestion.MCP, pid, cats
+                s.source, s.project_id, s.categories, s.splits = TxSuggestion.MCP, pid, cats, splits
                 s.note, s.why, s.refs = str(it.get('note') or '')[:255], str(it.get('why') or '')[:500], []
                 s.status, s.decided_at, s.decided_by = TxSuggestion.PENDING, None, None
                 s.save()
@@ -71,25 +220,31 @@ def tx_suggest(gate, a):
                 made += 1
             except ToolError as e:
                 errors.append([it.get('id'), str(e)])
-    bid = b.id
-    out = {'suggested': made, 'batch': bid, 'note': 'در جدولِ تراکنش‌های پنل با برچسبِ MCP منتظرِ تأییدِ کاربر است.'}
+    out = {'suggested': made, 'batch': b.id, 'note': 'در جدولِ تراکنش‌های پنل با برچسبِ MCP منتظرِ تأییدِ کاربر است.'}
+    if rule_hits:
+        out['rules'] = table(['rule', 'matched'], rule_hits)
     if errors:
         out['errors'] = table(['id', 'error'], errors[:30])
     return out
 
 
+# ───────────── جستجو و آمار ─────────────
 def tx_query(gate, a):
     from finance.models import Transaction
     R = Resolver()
-    qs = Transaction.objects.select_related('bank_account', 'project').prefetch_related('categories')
+    qs = Transaction.objects.select_related('bank_account', 'project').prefetch_related('categories', 'splits')
     if a.get('q'):
-        qs = qs.filter(Q(description__icontains=a['q']) | Q(note__icontains=a['q']))
+        qs = qs.filter(Q(description__icontains=a['q']) | Q(note__icontains=a['q']) | Q(splits__note__icontains=a['q']))
+    if a.get('ids'):
+        qs = qs.filter(pk__in=a['ids'])
     if a.get('project'):
-        qs = qs.filter(Q(project_id=R.get('project', a['project'])) | Q(splits__project_id=R.get('project', a['project'])))
+        pid = R.get('project', a['project'])
+        qs = qs.filter(Q(project_id=pid) | Q(splits__project_id=pid))
     if a.get('category'):
-        qs = qs.filter(categories__id=R.get('category', a['category']))
+        cid = R.get('category', a['category'])
+        qs = qs.filter(Q(categories__id=cid) | Q(splits__category_id=cid))
     if a.get('bank'):
-        qs = qs.filter(Q(bank_account_id=a['bank']) if str(a['bank']).isdigit() else Q(bank_account__name__icontains=a['bank']))
+        qs = qs.filter(_bank_q(a['bank']))
     if a.get('from'):
         qs = qs.filter(date__gte=pdate(a['from']))
     if a.get('to'):
@@ -100,61 +255,241 @@ def tx_query(gate, a):
         qs = qs.filter(withdrawal__gt=0)
     if a.get('unassigned'):
         qs = qs.filter(project__isnull=True, categories__isnull=True, splits__isnull=True)
+    if a.get('split'):
+        qs = qs.filter(splits__isnull=False)
     if a.get('min'):
         qs = qs.filter(Q(deposit__gte=a['min']) | Q(withdrawal__gte=a['min']))
     if a.get('max'):
         qs = qs.filter(deposit__lte=a['max'], withdrawal__lte=a['max'])
     qs = qs.distinct()
-    agg = qs.aggregate(dep=Sum('deposit'), wd=Sum('withdrawal'))
+    agg = Transaction.objects.filter(pk__in=qs.values('pk')).aggregate(dep=Sum('deposit'), wd=Sum('withdrawal'))
     total = qs.count()
     lim, off = min(int(a.get('limit') or 30), 200), int(a.get('offset') or 0)
-    rows = [[t.id, jd(t.date), t.bank_account.name, _dir(t), _amt(t), (t.description or '')[:100],
-             t.project.name if t.project_id else None, [c.name for c in t.categories.all()] or None, t.note or None]
+    dl = int(a.get('desc_len') or 100)
+    rows = [[t.id, jd(t.date), t.bank_account.name, _dir(t), _amt(t), (t.description or '')[:dl],
+             t.project.name if t.project_id else None, [c.name for c in t.categories.all()] or None, t.note or None,
+             _splits_cell(t, R)]
             for t in qs.order_by('-date', '-id')[off:off + lim]]
-    return table(['id', 'date', 'bank', 'dir', 'amount', 'desc', 'project', 'categories', 'note'], rows, total=total,
-                 sum_in=int(agg['dep'] or 0), sum_out=int(agg['wd'] or 0), next_offset=off + lim if off + lim < total else None)
+    return table(['id', 'date', 'bank', 'dir', 'amount', 'desc', 'project', 'categories', 'note', 'splits'], rows, total=total,
+                 sum_in=int(agg['dep'] or 0), sum_out=int(agg['wd'] or 0), next_offset=off + lim if off + lim < total else None,
+                 splits_cols=['amount', 'project', 'category', 'note'])
+
+
+def _month(d):
+    from core.jalali import g2j
+    j = g2j(d)
+    return f'{j.year}-{j.month:02d}'
 
 
 def finance_stats(gate, a):
-    """جمعِ واریز/برداشت بر اساسِ category|project|month|bank (+ جمعِ فاکتورها برای project/category)."""
+    """جمعِ واریز/برداشت — تفکیک‌آگاه. by: category|project|month|bank یا دوبعدی مثلِ «category,month».
+    ستونِ invoiced = جمعِ ردیف‌های فاکتور (فقط وقتی بعدِ اول category/project/month است)."""
+    from finance.alloc import shares
     from finance.models import InvoiceLine, Transaction
-    from core.jalali import g2j
     R = Resolver()
-    by = a.get('by') or 'category'
-    qs = Transaction.objects.all()
+    dims = [x.strip() for x in str(a.get('by') or 'category').split(',') if x.strip()][:2]
+    for d in dims:
+        if d not in ('category', 'project', 'month', 'bank'):
+            raise ToolError('by: category|project|month|bank (یا دوتا با کاما)')
+    qs = Transaction.objects.select_related('bank_account').prefetch_related('categories', 'splits')
     if a.get('from'):
         qs = qs.filter(date__gte=pdate(a['from']))
     if a.get('to'):
         qs = qs.filter(date__lte=pdate(a['to']))
-    if a.get('project'):
-        qs = qs.filter(project_id=R.get('project', a['project']))
+    if a.get('bank'):
+        qs = qs.filter(_bank_q(a['bank']))
+    fp = R.get('project', a['project']) if a.get('project') else None
+    fc = R.get('category', a['category']) if a.get('category') else None
     g = defaultdict(lambda: [0, 0, 0])   # [in, out, invoice]
-    if by in ('category', 'project', 'bank'):
-        key = {'category': 'categories__name', 'project': 'project__name', 'bank': 'bank_account__name'}[by]
-        for r in qs.values(key).annotate(i=Sum('deposit'), o=Sum('withdrawal')):
-            g[r[key] or '—'][0] += int(r['i'] or 0)
-            g[r[key] or '—'][1] += int(r['o'] or 0)
-        if by in ('category', 'project'):
-            lq = InvoiceLine.objects.all()
-            if a.get('from'):
-                lq = lq.filter(invoice__issue_date__gte=pdate(a['from']))
-            if a.get('to'):
-                lq = lq.filter(invoice__issue_date__lte=pdate(a['to']))
-            if a.get('project'):
-                lq = lq.filter(invoice__project_id=R.get('project', a['project']))
-            k2 = 'category__name' if by == 'category' else 'invoice__project__name'
-            for li in lq.select_related('category', 'invoice__project'):
-                name = (li.category.name if by == 'category' and li.category_id else
-                        li.invoice.project.name if by == 'project' and li.invoice.project_id else '—')
-                g[name][2] += int(li.total or 0)
-            _ = k2
-    elif by == 'month':
-        for t in qs.only('date', 'deposit', 'withdrawal'):
-            j = g2j(t.date)
-            k = f'{j.year}-{j.month:02d}'
-            g[k][0] += int(t.deposit or 0)
-            g[k][1] += int(t.withdrawal or 0)
+
+    def keyvals(dim, t, p, cats):
+        if dim == 'category':
+            return [R.name('category', c) or '—' for c in cats] or ['—']
+        if dim == 'project':
+            return [R.name('project', p) or '—']
+        if dim == 'bank':
+            return [t.bank_account.name]
+        return [_month(t.date)]
+
+    for t, p, cats, dep, wd in shares(qs):
+        if fp and p != fp:
+            continue
+        if fc and fc not in cats:
+            continue
+        k1s = keyvals(dims[0], t, p, cats)
+        k2s = keyvals(dims[1], t, p, cats) if len(dims) > 1 else [None]
+        for k1 in k1s:
+            for k2 in k2s:
+                v = g[(k1, k2)]
+                v[0] += dep
+                v[1] += wd
+    if dims[0] in ('category', 'project', 'month') and (len(dims) == 1 or dims[1] in ('category', 'project', 'month')):
+        lq = InvoiceLine.objects.select_related('category', 'invoice__project')
+        if a.get('from'):
+            lq = lq.filter(invoice__issue_date__gte=pdate(a['from']))
+        if a.get('to'):
+            lq = lq.filter(invoice__issue_date__lte=pdate(a['to']))
+        if fp:
+            lq = lq.filter(invoice__project_id=fp)
+        if fc:
+            lq = lq.filter(category_id=fc)
+        for li in lq:
+            def iv(dim):
+                if dim == 'category':
+                    return li.category.name if li.category_id else '—'
+                if dim == 'project':
+                    return li.invoice.project.name if li.invoice.project_id else '—'
+                return _month(li.invoice.issue_date)
+            g[(iv(dims[0]), iv(dims[1]) if len(dims) > 1 else None)][2] += int(li.total or 0)
+    rows = []
+    for (k1, k2), v in g.items():
+        rows.append(([k1, k2] if len(dims) > 1 else [k1]) + [*v, v[0] - v[1]])
+    if dims[0] == 'month':
+        rows.sort(key=lambda r: (r[0], -(r[-4] + r[-2])))
     else:
-        raise ToolError('by: category|project|month|bank')
-    rows = sorted(([k, *v, v[0] - v[1]] for k, v in g.items()), key=lambda r: r[0] if by == 'month' else -(r[1] + r[2]))
-    return table([by, 'in', 'out', 'invoiced', 'net'], rows)
+        rows.sort(key=lambda r: (-(r[-4] + r[-3] + r[-2]) if len(dims) == 1 else (r[0], r[1] or '')))
+    if a.get('min_total'):
+        rows = [r for r in rows if r[-4] + r[-3] + r[-2] >= int(a['min_total'])]
+    return table(dims + ['in', 'out', 'invoiced', 'net'], rows[:int(a.get('limit') or 300)], rows_total=len(rows))
+
+
+# ───────────── فاکتورها و طلب‌ها ─────────────
+def _invoice_rows(project_ids=None, start=None, end=None):
+    """فاکتورها با جمعِ کل و ماندهٔ باز (FIFO: دریافتی‌های پروژه از قدیمی‌ترین فاکتور کم می‌شود)."""
+    from finance.alloc import by_project
+    from finance.models import Invoice, Transaction
+    iq = Invoice.objects.select_related('project').prefetch_related('lines__category').order_by('issue_date', 'id')
+    if project_ids:
+        iq = iq.filter(project_id__in=project_ids)
+    invs = list(iq)
+    pids = {i.project_id for i in invs if i.project_id}
+    tx = Transaction.objects.filter(Q(project_id__in=pids) | Q(splits__project_id__in=pids)).distinct()
+    received = {p: v[0] for p, v in by_project(tx).items() if p in pids}
+    left = dict(received)
+    out = []
+    for i in invs:
+        total = int(i.grand_total)
+        pay = min(total, max(0, left.get(i.project_id, 0)))
+        left[i.project_id] = left.get(i.project_id, 0) - pay
+        if (start and i.issue_date < start) or (end and i.issue_date > end):
+            continue
+        out.append({'inv': i, 'total': total, 'open': total - pay})
+    return out, received
+
+
+def invoices_query(gate, a):
+    """فهرستِ فاکتورها + ریزِ ردیف‌ها (بابت:مبلغ) + ماندهٔ باز (FIFO روی دریافتی‌های پروژه)."""
+    R = Resolver()
+    pids = [R.get('project', p) for p in (a.get('projects') or ([a['project']] if a.get('project') else []))]
+    rows, _ = _invoice_rows(pids or None, pdate(a.get('from')), pdate(a.get('to')))
+    if a.get('open'):
+        rows = [r for r in rows if r['open'] > 0]
+    if a.get('q'):
+        q = str(a['q'])
+        rows = [r for r in rows if q in (r['inv'].description or '') or any(q in (li.description or '') for li in r['inv'].lines.all())]
+    rows.sort(key=lambda r: r['inv'].issue_date, reverse=True)
+    lim, off = min(int(a.get('limit') or 40), 200), int(a.get('offset') or 0)
+    full = a.get('lines') != False   # noqa: E712
+    out = []
+    for r in rows[off:off + lim]:
+        i = r['inv']
+        lines = [[li.category.name if li.category_id else None, li.description[:60] or None, int(li.total)] for li in i.lines.all()] if full else None
+        out.append([i.id, i.number, jd(i.issue_date), i.project.name if i.project_id else None, r['total'], r['open'],
+                    (i.description or '')[:80] or None, lines])
+    return table(['id', 'number', 'date', 'project', 'total', 'open', 'desc', 'lines'], out, total=len(rows),
+                 sum_total=sum(r['total'] for r in rows), sum_open=sum(r['open'] for r in rows),
+                 lines_cols=['category', 'desc', 'amount'], next_offset=off + lim if off + lim < len(rows) else None)
+
+
+def receivables(gate, a):
+    """طلب از هر پروژه: فاکتورشده، دریافتی (تفکیک‌آگاه)، مانده، قدیمی‌ترین فاکتورِ باز."""
+    from finance.balances import project_balances
+    R = Resolver()
+    pids = [R.get('project', p) for p in (a.get('projects') or ([a['project']] if a.get('project') else []))]
+    rows, received = _invoice_rows(pids or None)
+    agg = defaultdict(lambda: {'inv': 0, 'open': 0, 'n_open': 0, 'oldest': None})
+    for r in rows:
+        p = r['inv'].project_id
+        x = agg[p]
+        x['inv'] += r['total']
+        if r['open'] > 0:
+            x['open'] += r['open']
+            x['n_open'] += 1
+            x['oldest'] = x['oldest'] or r['inv'].issue_date
+    bal = project_balances([p for p in agg if p])
+    out = [[R.name('project', p) or '—', x['inv'], received.get(p, 0), x['open'], x['n_open'], jd(x['oldest']), bal.get(p)]
+           for p, x in agg.items() if x['open'] > 0 or a.get('all')]
+    out.sort(key=lambda r: -r[3])
+    return table(['project', 'invoiced', 'received', 'open', 'open_invoices', 'oldest_open', 'balance'], out,
+                 sum_open=sum(r[3] for r in out),
+                 note='open = FIFO؛ balance = ماندهٔ گردش‌حسابِ پنل (دریافتی − فاکتور − هزینه‌های پروژه).')
+
+
+def tx_match(gate, a):
+    """تطبیقِ یک واریز با فاکتورهای باز: پروژه‌های محتمل (ورودی یا سابقهٔ همین طرفِ حساب) → فاکتورهای باز →
+    ترکیب‌هایی (تا ۴ فاکتور) که جمعشان به مبلغ نزدیک است + پیشنهادِ splits آماده برای tx_suggest."""
+    from finance.models import Transaction
+    from finance.tx_suggest import _assignment, _own_signatures, signatures
+    R = Resolver()
+    t = Transaction.objects.filter(pk=a.get('id')).prefetch_related('splits', 'categories').first()
+    if not t:
+        raise ToolError('تراکنش نیست')
+    amount = _amt(t)
+    pids = [R.get('project', p) for p in (a.get('projects') or [])]
+    why = 'ورودی'
+    if not pids:
+        own = _own_signatures()
+        keys = {x[3:] for x in signatures(t.description, exclude=own)}
+        p = _party(t, own)
+        if p:
+            keys.add(p[3:])
+        cnt = Counter()
+        if keys:
+            q = Q()
+            for k in keys:
+                q |= Q(description__icontains=k)
+            for o in (Transaction.objects.filter(q).exclude(pk=t.pk)
+                      .filter(Q(project__isnull=False) | Q(splits__project__isnull=False)).distinct()
+                      .prefetch_related('categories', 'splits')):
+                for p in _assignment(o)[0]:
+                    cnt[p] += 1
+        pids = [p for p, _ in cnt.most_common(4)]
+        why = 'سابقهٔ همین طرفِ حساب' if pids else 'سابقه‌ای نیست — projects را بده'
+    if not pids:
+        return {'amount': amount, 'candidates': None, 'why': why}
+    rows, _ = _invoice_rows(pids)
+    tol = max(int(amount * float(a.get('tolerance') or 0.01)), 1000)
+    opens = [r for r in rows if r['open'] > 0][-12:]
+    pool = opens or rows[-12:]
+    combos = []
+    for n in range(1, min(4, len(pool)) + 1):
+        for c in combinations(pool, n):
+            for field in ('open', 'total'):
+                s = sum(r[field] for r in c)
+                if abs(s - amount) <= tol:
+                    combos.append(([r['inv'].number for r in c], field, s, amount - s, c))
+        if len(combos) > 10:
+            break
+    combos.sort(key=lambda x: (abs(x[3]), len(x[0])))
+    best = None
+    if combos:
+        _, field, _s, _d, c = combos[0]
+        best = []
+        for r in c:
+            i = r['inv']
+            cats = Counter()
+            for li in i.lines.all():
+                cats[li.category_id] += int(li.total)
+            top = cats.most_common(1)[0][0] if cats else None
+            best.append({'amount': r[field], 'project': i.project.name if i.project_id else None,
+                         'category': R.name('category', top), 'note': f'فاکتور #{i.number}'})
+    inv_tbl = [[r['inv'].number, jd(r['inv'].issue_date), r['inv'].project.name if r['inv'].project_id else None,
+                r['total'], r['open'],
+                [[li.category.name if li.category_id else None, int(li.total)] for li in r['inv'].lines.all()]]
+               for r in pool]
+    return {'amount': amount, 'date': jd(t.date), 'projects': [R.name('project', p) for p in pids], 'why': why,
+            'invoices': table(['number', 'date', 'project', 'total', 'open', 'lines'], inv_tbl),
+            'matches': table(['invoices', 'by', 'sum', 'diff'], [[x[0], x[1], x[2], x[3]] for x in combos[:5]]),
+            'suggest_splits': best,
+            'next': 'اگر درست است: tx_suggest(items=[{id, splits: suggest_splits, why}]).' if best else
+                    'ترکیبِ دقیقی پیدا نشد — invoices را ببین یا از کاربر بپرس.'}

@@ -32,7 +32,7 @@ OpenAI/Anthropic در دسترس نیستند). **عمداً بدونِ محدو
 ابزارها در `panel/registry.py` (`TOOLS` با توضیحِ کوتاه + `INSTRUCTIONS` که قالبِ ردیفِ تسک را یک‌جا می‌گوید + `HANDLERS`):
 `panel_info`, `find`, `tasks_query/task_get/tasks_save/tasks_update_where/tasks_delete/tasks_restore/task_comment/task_review`,
 `projects_query/project_get/project_save`, `import_inspect/import_tasks`, `stats/project_health`,
-`reports_query/report_get/report_create/report_update`, `tx_queue/tx_suggest/tx_query/finance_stats`, `actions_list/undo`.
+`reports_query/report_get/report_create/report_update`, `tx_queue/tx_suggest/tx_query/finance_stats/invoices_query/receivables/tx_match`, `actions_list/undo`.
 - **اجراکننده:** `MCPGate.user` (اولین کسی که صفحهٔ `/settings/mcp/` را باز کرد؛ وگرنه مالک). `panel/ctx.fake_request` یک درخواستِ
   ساختگی با user/organization/membership می‌سازد تا **کدِ موجودِ پنل** (`tasks.api.apply_fields`، `_custom_fields_error`، ویوهای
   `task_review`/`task_comments` با `ctx.call_view`) عیناً اجرا شود — منطقِ ذخیره تکرار نشده. `registry.run` سازمانِ جاری را ست می‌کند.
@@ -54,6 +54,14 @@ OpenAI/Anthropic در دسترس نیستند). **عمداً بدونِ محدو
   `stats(metric=cost)` از فیلدِ «هزینه» (یا `media_cost`ِ قدیمی) جمع می‌زند.
 - **تراکنش‌ها = فقط پیشنهاد** (خواستِ کاربر): `tx_queue` (بی‌تخصیص‌های بدونِ پیشنهادِ در انتظار + بارِ اول ۴۰ نمونهٔ تخصیصِ قبلی)
   → `tx_suggest` یک `finance.TxSuggestion(source=mcp)` می‌سازد؛ تأیید/رد در جدولِ تراکنش‌ها (`finance/CLAUDE.md`).
+  - **کم‌مصرف:** `tx_queue(group=true)` = یک ردیف برای هر طرفِ حساب (`_party`: شبا/کارت → شمارهٔ سپرده → نامِ انتهای شرح)
+    + `history` (تخصیص‌های قبلیِ همان طرف) + ids؛ `tx_suggest(rules=[{q|party|bank|ids, kind, min, max, from, to, …}])`
+    روی همهٔ بی‌تخصیص‌های منطبق (با `dry_run`).
+  - **تفکیک:** آیتمِ `tx_suggest` با `splits=[{amount, project, category, note}]` → `TxSuggestion.splits`؛ تأیید =
+    ساختِ TransactionSplitها (`tx_suggest._apply_splits`، پروژه/بابتِ والد پاک می‌شود). روی تراکنشِ تخصیص‌دار هم مجاز است.
+  - **فاکتور:** `invoices_query` (ردیف‌ها + ماندهٔ باز FIFO روی دریافتیِ تفکیک‌آگاهِ پروژه)، `receivables`،
+    `tx_match` (پروژه‌های محتمل از ورودی/سابقهٔ طرفِ حساب → ترکیبِ تا ۴ فاکتورِ باز ≈ مبلغ → `suggest_splits`).
+  - `finance_stats` و `tx_query` تفکیک‌آگاه‌اند (`finance/alloc.py`)؛ by دوبعدی («category,month»).
 
 ### تست
 اسکریپتِ ساده با `django.test.Client`: `POST /mcp/<token>/panel/` با `tools/call` برای هر ابزار (همهٔ ابزارها + dry_run + undo + رکوردِ

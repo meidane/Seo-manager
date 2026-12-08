@@ -1199,6 +1199,12 @@ select.tx-inline{cursor:pointer;max-width:150px}
 .kw-hist-row{display:flex;align-items:center;gap:8px;font-size:12.5px}
 .kw-hist-row input[type=number]{max-width:80px}
 .kw-add-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+/* ستارهٔ «کلمهٔ اصلی» کنارِ هر کلمه در مودالِ افزودن */
+.kw-main-star{flex:none;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--stroke-soft);background:var(--fill);border-radius:var(--r-sm);color:var(--text-faint);cursor:pointer;padding:0}
+.kw-main-star:hover{color:#FBBF24;border-color:#FBBF24}
+.kw-main-star.on{color:#FBBF24;border-color:#FBBF24;background:color-mix(in srgb,#FBBF24 14%,transparent)}
+.kw-main-star svg{width:16px;height:16px}
+.subtab svg{width:13px;height:13px;vertical-align:-2px;color:#FBBF24}
 
 /* سفارشی‌سازیِ ستون‌ها — /settings/columns/ */
 .col-list{display:flex;flex-direction:column;gap:2px;padding:10px 14px}

@@ -67,16 +67,25 @@ TOOLS = [
      'inputSchema': obj({'id': S('integer'), 'title': S('string'), 'description': S('string'), 'status': S('string'),
                          'is_public': S('boolean'), 'add_tasks': ARR(), 'remove_items': ARR(), 'keywords': ARR(),
                          'sections': ARR()}, ['id'])},
-    {'name': 'tx_queue', 'description': 'صفِ تراکنش‌های بی‌تخصیص برای پیشنهاد (فشرده + نمونه‌های هم‌شکلِ قبلی). بعدش tx_suggest.',
-     'inputSchema': obj({'limit': S('integer'), 'offset': S('integer'), 'bank': ANY, 'include_suggested': S('boolean')})},
-    {'name': 'tx_suggest', 'description': 'ثبتِ پیشنهادِ پروژه/بابت/توضیح برای تراکنش‌ها (فقط پیشنهاد؛ تأیید با کاربر در پنل).',
-     'inputSchema': obj({'items': ARR('[{id, project, categories:[...], note, why}]')}, ['items'])},
-    {'name': 'tx_query', 'description': 'جستجوی تراکنش‌ها (جدولِ فشرده).',
-     'inputSchema': obj({'q': S('string'), 'project': ANY, 'category': ANY, 'bank': ANY, 'from': S('string'), 'to': S('string'),
-                         'kind': S('string', 'in|out'), 'unassigned': S('boolean'), 'min': S('integer'), 'max': S('integer'),
-                         'limit': S('integer'), 'offset': S('integer')})},
-    {'name': 'finance_stats', 'description': 'جمعِ واریز/برداشت بر اساسِ category|project|month|bank (+ فاکتور در category).',
-     'inputSchema': obj({'by': S('string'), 'from': S('string'), 'to': S('string'), 'project': ANY})},
+    {'name': 'tx_queue', 'description': 'صفِ تراکنش‌های بی‌تخصیص. group=true: یک ردیف برای هر طرفِ حساب (شبا/کارت/نام) با تعداد، جمع، سابقهٔ تخصیص و ids — کم‌مصرف‌تر.',
+     'inputSchema': obj({'group': S('boolean'), 'limit': S('integer'), 'offset': S('integer'), 'bank': ANY, 'kind': S('string', 'in|out'),
+                         'include_suggested': S('boolean')})},
+    {'name': 'tx_suggest', 'description': 'پیشنهادِ پروژه/بابت/توضیح یا تفکیک (فقط پیشنهاد؛ تأیید با کاربر). items=[{id, project, categories, note, why} یا {id, splits:[{amount, project, category, note}], why}]؛ rules=[{q|party|bank|ids, kind, min, max, from, to, project, categories, note, why}] روی همهٔ بی‌تخصیص‌های منطبق. dry_run برای rules.',
+     'inputSchema': obj({'items': ARR(), 'rules': ARR(), 'dry_run': S('boolean')})},
+    {'name': 'tx_query', 'description': 'جستجوی تراکنش‌ها (جدولِ فشرده، با ستونِ splits). split=true فقط تفکیک‌شده‌ها.',
+     'inputSchema': obj({'q': S('string'), 'ids': ARR(), 'project': ANY, 'category': ANY, 'bank': ANY, 'from': S('string'), 'to': S('string'),
+                         'kind': S('string', 'in|out'), 'unassigned': S('boolean'), 'split': S('boolean'), 'min': S('integer'), 'max': S('integer'),
+                         'desc_len': S('integer'), 'limit': S('integer'), 'offset': S('integer')})},
+    {'name': 'finance_stats', 'description': 'جمعِ واریز/برداشت/فاکتور — تفکیک‌آگاه. by: category|project|month|bank یا دوبعدی «category,month». فیلتر: from,to,project,category,bank,min_total.',
+     'inputSchema': obj({'by': S('string'), 'from': S('string'), 'to': S('string'), 'project': ANY, 'category': ANY, 'bank': ANY,
+                         'min_total': S('integer'), 'limit': S('integer')})},
+    {'name': 'invoices_query', 'description': 'فاکتورها با ردیف‌ها (بابت، شرح، مبلغ) و ماندهٔ باز (FIFO). فیلتر: project/projects, from, to, open, q؛ lines=false فقط سرجمع.',
+     'inputSchema': obj({'project': ANY, 'projects': ARR(), 'from': S('string'), 'to': S('string'), 'open': S('boolean'), 'q': S('string'),
+                         'lines': S('boolean'), 'limit': S('integer'), 'offset': S('integer')})},
+    {'name': 'receivables', 'description': 'طلب از پروژه‌ها: فاکتورشده، دریافتی، باز، تعداد و قدیمی‌ترین فاکتورِ باز، ماندهٔ گردش‌حساب. all=true با تسویه‌شده‌ها.',
+     'inputSchema': obj({'project': ANY, 'projects': ARR(), 'all': S('boolean')})},
+    {'name': 'tx_match', 'description': 'تطبیقِ یک واریز با فاکتورهای باز (پروژه‌ها از ورودی یا سابقهٔ همان طرفِ حساب) + splitsِ آماده برای tx_suggest.',
+     'inputSchema': obj({'id': S('integer'), 'projects': ARR(), 'tolerance': S('number', 'نسبت، پیش‌فرض 0.01')}, ['id'])},
     {'name': 'gsc_page', 'description': 'سرچ کنسولِ یک صفحه (url یا task): کلماتِ ۳ ماهِ اخیر با کلیک/ایمپرشن/CTR/جایگاه + جمعِ ۲۸ روز.',
      'inputSchema': obj({'url': S('string'), 'task': S('integer'), 'days': S('integer')})},
     {'name': 'gsc_project', 'description': 'تحلیلِ سرچ کنسولِ پروژه: افت، نزدیکِ صفحهٔ اول، CTR پایین، رقابتِ صفحه‌ها، اثرِ کارها و مقایسهٔ انواع.',
@@ -96,7 +105,8 @@ INSTRUCTIONS = (
     'کارها را گروهی بفرست (items/rows تا ۵۰۰)، نه یکی‌یکی. برای آمار از stats/project_health استفاده کن، نه دریافتِ همهٔ ردیف‌ها. '
     'اکسل: کاربر فایل را در «فایل‌ها»ی پنل آپلود می‌کند → import_inspect → ردیف‌های تمیز → import_tasks(dry_run) → import_tasks. '
     'رپورتاژ: type=رپورتاژ، status=done، done=تاریخِ انتشار، link=لینکِ رپورتاژ، fields: {انکر, لینک (لینکِ هدف؛ چندتا با خطِ جدید), رسانه, هزینه}. '
-    'تراکنش‌ها: فقط پیشنهاد (tx_queue → tx_suggest)؛ ثبتِ مستقیم نداریم.'
+    'تراکنش‌ها: فقط پیشنهاد (tx_queue → tx_suggest)؛ ثبتِ مستقیم نداریم. صفِ بزرگ: tx_queue(group=true) و tx_suggest(rules). '
+    'واریزِ چندفاکتوری: tx_match → tx_suggest با splits. گزارش: finance_stats (تفکیک‌آگاه)، invoices_query، receivables.'
 )
 
 
@@ -212,6 +222,7 @@ HANDLERS = {
     'reports_query': RP.reports_query, 'report_get': RP.report_get, 'report_create': RP.report_create,
     'report_update': RP.report_update,
     'tx_queue': F.tx_queue, 'tx_suggest': F.tx_suggest, 'tx_query': F.tx_query, 'finance_stats': F.finance_stats,
+    'invoices_query': F.invoices_query, 'receivables': F.receivables, 'tx_match': F.tx_match,
 }
 
 

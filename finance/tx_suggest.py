@@ -269,6 +269,7 @@ def persist_memory(txs):
             continue
         obj = old or TxSuggestion(transaction=t)
         obj.source, obj.project_id, obj.categories, obj.note = TxSuggestion.MEMORY, s.get('project_id'), cats, ''
+        obj.splits = []
         obj.why, obj.refs, obj.status, obj.decided_at, obj.decided_by = s.get('why', ''), s.get('refs', []), TxSuggestion.PENDING, None, None
         obj.save()
         made += 1
@@ -294,7 +295,44 @@ def payload(s):
     return {'id': s.id, 'source': s.source, 'project_id': s.project_id or '', 'project_name': s.project.name if s.project_id else '',
             'categories': [{'id': c.id, 'name': c.name, 'color': c.color} for c in cats],
             'category_ids': ','.join(str(c.id) for c in cats), 'note': s.note, 'why': s.why,
-            'refs_json': json.dumps(s.refs or [], ensure_ascii=False)}
+            'refs_json': json.dumps(s.refs or [], ensure_ascii=False),
+            'splits': split_labels(s.splits), 'splits_text': ' · '.join(
+                f"{x['label']} {x['amount']:,}" for x in split_labels(s.splits))}
+
+
+def split_labels(splits):
+    """تفکیکِ پیشنهادی برای نمایش: [{amount, label}] (label = پروژه / بابت / توضیح)."""
+    if not splits:
+        return []
+    from projects.models import Project
+    from .models import Category
+    pn = dict(Project.objects.filter(id__in=[x.get('project') for x in splits if x.get('project')]).values_list('id', 'name'))
+    cn = dict(Category.objects.filter(id__in=[x.get('category') for x in splits if x.get('category')]).values_list('id', 'name'))
+    out = []
+    for x in splits:
+        parts = [pn.get(x.get('project')), cn.get(x.get('category')), x.get('note')]
+        out.append({'amount': int(x.get('amount') or 0), 'label': ' / '.join(p for p in parts if p) or 'تفکیک'})
+    return out
+
+
+def _apply_splits(s, t):
+    """پیشنهادِ تفکیک → TransactionSplitها. اگر تراکنش در این فاصله دستی تفکیک شده، دست نمی‌خورد.
+    پروژه/بابتِ خودِ والد پاک می‌شود (تخصیصِ تراکنشِ تفکیک‌شده در اسپلیت‌هاست)."""
+    from .models import TransactionSplit
+    if t.splits.exists():
+        return
+    total = int(t.deposit or 0) + int(t.withdrawal or 0)
+    rows = [x for x in s.splits if int(x.get('amount') or 0)]
+    if total and sum(abs(int(x['amount'])) for x in rows) > total:
+        raise ValueError('جمعِ تفکیکِ پیشنهادی از مبلغِ تراکنش بیشتر است')
+    for i, x in enumerate(rows):
+        TransactionSplit.objects.create(transaction=t, amount=abs(int(x['amount'])), order=i,
+                                        project_id=x.get('project') or None, category_id=x.get('category') or None,
+                                        note=str(x.get('note') or '')[:255])
+    if t.project_id:
+        t.project_id = None
+        t.save(update_fields=['project', 'updated_at'])
+    t.categories.clear()
 
 
 def apply_suggestion(s, user):
@@ -302,7 +340,9 @@ def apply_suggestion(s, user):
     from django.utils import timezone
     t = s.transaction
     fields = []
-    if s.project_id:
+    if s.splits:
+        _apply_splits(s, t)
+    elif s.project_id:
         t.project_id = s.project_id
         fields.append('project')
     if s.note:
@@ -310,7 +350,7 @@ def apply_suggestion(s, user):
         fields.append('note')
     if fields:
         t.save(update_fields=fields + ['updated_at'])
-    if s.categories:
+    if s.categories and not s.splits:
         from .models import Category
         t.categories.add(*Category.objects.filter(id__in=s.categories))
     s.status, s.decided_at, s.decided_by = s.ACCEPTED, timezone.now(), user if getattr(user, 'pk', None) else None

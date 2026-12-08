@@ -1,0 +1,15 @@
+{% load seo_extras %}{# یک ردیفِ «بر اساس کلمه کلیدی» — مشترکِ زیرتب‌های «کلمات اصلی» و «همه» #}
+            <tr data-id="{{ r.id }}" class="kw-row" data-url="{{ r.page_url }}" style="cursor:pointer" title="کلیک: تسک‌های انجام‌شده برای این کلمه">
+              <td><i class="star {% if r.is_starred %}on{% endif %}" data-star-kw="{{ r.id }}">{% icon 'star-solid' %}</i></td>
+              <td>{{ r.keyword }}<br><span class="rk-url" dir="ltr">{{ r.page_url }}</span>
+                {% if r.progress and r.progress.delta is not None %}
+                  <br><span class="chg {% if r.progress.delta > 0 %}up{% elif r.progress.delta < 0 %}down{% endif %}" title="جایگاه در {{ r.progress.near_date|jalali }}: #{{ r.progress.near_position|fa_digits }}">
+                    {% if r.progress.delta > 0 %}▲{% elif r.progress.delta < 0 %}▼{% else %}—{% endif %} {{ r.progress.delta|fa_digits }} بعدِ {{ r.progress.elapsed_label }}
+                  </span>
+                {% endif %}
+              </td>
+              <td class="num-c">{% if r.last_position %}{{ r.last_position|fa_digits }}{% else %}<span class="zero">—</span>{% endif %}</td>
+              <td>{% if r.spark %}{{ r.spark }}{% else %}<span class="zero">—</span>{% endif %}</td>
+              <td>{% if r.change is not None %}<span class="chg {% if r.change > 0 %}up{% elif r.change < 0 %}down{% endif %}">{% if r.change > 0 %}▲{% elif r.change < 0 %}▼{% else %}—{% endif %} {{ r.change|fa_digits }}</span>{% else %}<span class="zero">—</span>{% endif %}</td>
+              <td><i class="mini-edit" data-edit-kw="{{ r.id }}" title="ویرایش">{% icon 'pen' %}</i></td>
+            </tr>

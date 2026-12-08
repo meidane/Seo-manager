@@ -258,30 +258,31 @@
     </div>
 
     <div class="subtabs" id="kw-subtabs">
-      <button class="subtab on" data-subtab="bykeyword">بر اساس کلمه کلیدی</button>
+      <button class="subtab on" data-subtab="main">{% icon 'star-solid' %} کلمات اصلی</button>
+      <button class="subtab" data-subtab="bykeyword">بر اساس کلمه کلیدی</button>
       <button class="subtab" data-subtab="bylink">بر اساس لینک</button>
       <button class="subtab" data-subtab="scheduled">برنامه‌ریزی‌شده</button>
     </div>
 
-    <div class="subtab-panel on" data-subpanel="bykeyword">
+    {# «کلمات اصلی» = ستاره‌دارها؛ زیرتبِ پیش‌فرض (خواستِ کاربر). ستاره در هر زیرتب هم‌گام می‌شود (JS پایین) #}
+    <div class="subtab-panel on" data-subpanel="main">
+      <table>
+        <thead><tr><th style="width:24px"></th><th>کلمه کلیدی</th><th>آخرین جایگاه</th><th>روند ۳ ماه اخیر</th><th>تغییر ({{ kw_period|fa_digits }} روز)</th><th></th></tr></thead>
+        <tbody>
+          {% for r in keyword_rows %}{% if r.is_starred %}
+            {% include "projects/_kw_row.html" %}
+          {% endif %}{% endfor %}
+          <tr class="kw-main-empty"><td colspan="6" class="zero" style="padding:24px;text-align:center">هنوز کلمهٔ اصلی‌ای نیست — روی ستارهٔ هر کلمه بزن یا موقعِ افزودن ستاره‌اش را روشن کن</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="subtab-panel" data-subpanel="bykeyword">
       <table>
         <thead><tr><th style="width:24px"></th><th>کلمه کلیدی</th><th>آخرین جایگاه</th><th>روند ۳ ماه اخیر</th><th>تغییر ({{ kw_period|fa_digits }} روز)</th><th></th></tr></thead>
         <tbody>
           {% for r in keyword_rows %}
-            <tr data-id="{{ r.id }}" class="kw-row" style="cursor:pointer" title="کلیک: تسک‌های انجام‌شده برای این کلمه">
-              <td><i class="star {% if r.is_starred %}on{% endif %}" data-star-kw="{{ r.id }}">{% icon 'star-solid' %}</i></td>
-              <td>{{ r.keyword }}<br><span class="rk-url" dir="ltr">{{ r.page_url }}</span>
-                {% if r.progress and r.progress.delta is not None %}
-                  <br><span class="chg {% if r.progress.delta > 0 %}up{% elif r.progress.delta < 0 %}down{% endif %}" title="جایگاه در {{ r.progress.near_date|jalali }}: #{{ r.progress.near_position|fa_digits }}">
-                    {% if r.progress.delta > 0 %}▲{% elif r.progress.delta < 0 %}▼{% else %}—{% endif %} {{ r.progress.delta|fa_digits }} بعدِ {{ r.progress.elapsed_label }}
-                  </span>
-                {% endif %}
-              </td>
-              <td class="num-c">{% if r.last_position %}{{ r.last_position|fa_digits }}{% else %}<span class="zero">—</span>{% endif %}</td>
-              <td>{% if r.spark %}{{ r.spark }}{% else %}<span class="zero">—</span>{% endif %}</td>
-              <td>{% if r.change is not None %}<span class="chg {% if r.change > 0 %}up{% elif r.change < 0 %}down{% endif %}">{% if r.change > 0 %}▲{% elif r.change < 0 %}▼{% else %}—{% endif %} {{ r.change|fa_digits }}</span>{% else %}<span class="zero">—</span>{% endif %}</td>
-              <td><i class="mini-edit" data-edit-kw="{{ r.id }}" title="ویرایش">{% icon 'pen' %}</i></td>
-            </tr>
+            {% include "projects/_kw_row.html" %}
           {% empty %}
             <tr><td colspan="6" class="zero" style="padding:24px;text-align:center">هنوز کلمه‌ای ردیابی نمی‌شود</td></tr>
           {% endfor %}
@@ -582,7 +583,7 @@
   });
 
   // ── کلیک روی ردیفِ کلمه (نه ستاره/ویرایش) → تسک‌هایی که برایش انجام شده ──
-  document.querySelector('[data-subpanel="bykeyword"] tbody').addEventListener('click', async e=>{
+  document.querySelectorAll('[data-subpanel="bykeyword"] tbody, [data-subpanel="main"] tbody').forEach(tb=>tb.addEventListener('click', async e=>{
     if(e.target.closest('.star, .mini-edit')) return;
     const tr = e.target.closest('.kw-row'); if(!tr) return;
     let d; try{ d = await App.fetchJSON(`/seo/api/keywords/${tr.dataset.id}/tasks/`); }catch(_){ return; }
@@ -592,7 +593,22 @@
     App.openModal(`<div class="modal-h"><h3>تسک‌های انجام‌شده برای این کلمه</h3><button class="x" onclick="App.closeModal()">×</button></div>
       <div class="modal-b"><table><thead><tr><th>تسک</th><th>مسئول</th><th>تاریخ انجام</th></tr></thead><tbody>${rows}</tbody></table></div>
       <div class="modal-f"><button class="btn" onclick="App.closeModal()">بستن</button></div>`);
-  });
+  }));
+
+  // ── «کلمات اصلی» = ستاره‌دارها: با هر تغییرِ ستاره، ستاره‌های همان کلمه در همهٔ زیرتب‌ها و فهرستِ اصلی هم‌گام می‌شوند ──
+  const mainTb = document.querySelector('[data-subpanel="main"] tbody');
+  const allTb = document.querySelector('[data-subpanel="bykeyword"] tbody');
+  function syncMainEmpty(){ mainTb.querySelector('.kw-main-empty').hidden = !!mainTb.querySelector('.kw-row'); }
+  function setKwStar(id, on){
+    document.querySelectorAll(`[data-star-kw="${id}"]`).forEach(x=>x.classList.toggle('on', on));
+    const inMain = mainTb.querySelector(`.kw-row[data-id="${id}"]`);
+    if(on && !inMain){
+      const src = allTb.querySelector(`.kw-row[data-id="${id}"]`);
+      if(src) mainTb.insertBefore(src.cloneNode(true), mainTb.querySelector('.kw-main-empty'));
+    } else if(!on && inMain){ inMain.remove(); }
+    syncMainEmpty();
+  }
+  syncMainEmpty();
 
   // ── کلیک روی ردیفِ «بر اساس لینک» → تسک‌های انجام‌شده‌ی همان صفحه ──
   const bylinkTb = document.querySelector('[data-subpanel="bylink"] tbody');
@@ -616,7 +632,7 @@
       const on = !kwStar.classList.contains('on');
       try{
         await App.fetchJSON(`/seo/api/keywords/${kwStar.dataset.starKw}/`, {method:'PATCH', body:{is_starred:on}});
-        kwStar.classList.toggle('on', on);
+        setKwStar(kwStar.dataset.starKw, on);
       }catch(_){}
     }
     if(pageStar){
@@ -624,29 +640,32 @@
       try{
         await App.fetchJSON('/seo/api/pages/star/', {method:'PATCH', body:{project:PID, page_url:pageStar.dataset.starPage, is_starred:on}});
         pageStar.classList.toggle('on', on);
+        allTb.querySelectorAll('.kw-row').forEach(tr=>{ if(tr.dataset.url===pageStar.dataset.starPage) setKwStar(tr.dataset.id, on); });
       }catch(_){}
     }
   });
 
-  // ── افزودنِ صفحات مهم ──
+  // ── افزودنِ صفحات مهم (هر کلمه یک ستاره: روشن = «کلمهٔ اصلی») ──
+  const KW_ROW = `<input class="input" data-kw><button type="button" class="kw-main-star" title="کلمهٔ اصلی">{% icon 'star-solid' %}</button>`;
+  document.addEventListener('click', e=>{ const b=e.target.closest('.kw-main-star'); if(b) b.classList.toggle('on'); });
   document.getElementById('kw-add-page').addEventListener('click', ()=>{
     App.openModal(`<div class="modal-h"><h3>افزودن صفحات مهم</h3><button class="x" onclick="App.closeModal()">×</button></div>
       <div class="modal-b">
         <div class="field"><label>لینک صفحه</label><input class="input" id="ap-url" dir="ltr" placeholder="https://example.com/page"></div>
-        <label style="font-size:12px;color:var(--text-dim);display:block;margin-bottom:6px">کلمات کلیدی</label>
-        <div id="ap-kw-list" class="kw-add-row"><input class="input" data-kw></div>
+        <label style="font-size:12px;color:var(--text-dim);display:block;margin-bottom:6px">کلمات کلیدی <span style="opacity:.8">— ستاره = کلمهٔ اصلی</span></label>
+        <div id="ap-kw-list" class="kw-add-row">${KW_ROW}</div>
         <button type="button" class="mini" id="ap-kw-more" style="margin-bottom:14px">＋ کلمهٔ دیگر</button>
       </div>
       <div class="modal-f"><button class="btn btn-p" id="ap-save">ذخیره</button><button class="btn" onclick="App.closeModal()">انصراف</button></div>`);
     document.getElementById('ap-kw-more').onclick = ()=>{
       const row = document.createElement('div'); row.className='kw-add-row';
-      row.innerHTML = '<input class="input" data-kw>';
+      row.innerHTML = KW_ROW;
       const rows = document.querySelectorAll('.modal-b .kw-add-row');
       rows[rows.length - 1].after(row);
     };
     document.getElementById('ap-save').onclick = async ()=>{
       const url = document.getElementById('ap-url').value.trim();
-      const keywords = [...document.querySelectorAll('[data-kw]')].map(i=>i.value.trim()).filter(Boolean);
+      const keywords = [...document.querySelectorAll('.modal-b [data-kw]')].map(i=>({keyword:i.value.trim(), starred:!!i.parentNode.querySelector('.kw-main-star.on')})).filter(k=>k.keyword);
       if(!url || !keywords.length){ App.toast('لینک و حداقل یک کلمه کلیدی لازم است','warn'); return; }
       try{
         await App.fetchJSON('/seo/api/keywords/', {method:'POST', body:{project:PID, page_url:url, keywords}});

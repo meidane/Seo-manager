@@ -83,19 +83,24 @@ def _normalize_host(value):
 @login_required
 @require_http_methods(['POST'])
 def keyword_add(request):
-    """افزودنِ «صفحهٔ مهم» + چند کلمهٔ کلیدی با آن، به‌صورتِ دستی (ستاره‌دار).
-    بدنه: {project, page_url, keywords: [str, ...]}"""
+    """افزودنِ «صفحهٔ مهم» + چند کلمهٔ کلیدی با آن، به‌صورتِ دستی.
+    بدنه: {project, page_url, keywords: [str | {keyword, starred}, ...]} — ستاره = «کلمهٔ اصلی»
+    (از مودال برای هر کلمه جدا؛ رشتهٔ خالی = سازگاری با قبل = ستاره‌دار)."""
     data = _body(request)
     project = get_object_or_404(Project, pk=data.get('project'))
     page_url = (data.get('page_url') or '').strip()
-    keywords = [k.strip() for k in (data.get('keywords') or []) if k and k.strip()]
+    keywords = []
+    for k in (data.get('keywords') or []):
+        kw, star = (k.get('keyword'), bool(k.get('starred'))) if isinstance(k, dict) else (k, True)
+        if kw and str(kw).strip():
+            keywords.append((str(kw).strip(), star))
     if not page_url or not keywords:
         return JsonResponse({'detail': 'لینک صفحه و حداقل یک کلمه کلیدی لازم است'}, status=400)
     created = []
-    for kw in keywords:
+    for kw, star in keywords:
         tk, _ = TrackedKeyword.objects.update_or_create(
             project=project, page_url=page_url, keyword=kw,
-            defaults={'is_manual': True, 'is_starred': True})
+            defaults={'is_manual': True, 'is_starred': star})
         created.append(tk.id)
     return JsonResponse({'ok': True, 'ids': created}, status=201)
 

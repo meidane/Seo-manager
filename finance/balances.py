@@ -72,9 +72,15 @@ def salary_balances(colleague_ids):
     owed = {r['payroll__colleague_id']: r['s'] or 0 for r in PayrollItem.objects
             .filter(payroll__colleague_id__in=ids).values('payroll__colleague_id')
             .annotate(s=Sum('amount'))}
+    from .models import TransactionSplit
     paid = {r['categories__colleague_id']: r['s'] or 0 for r in Transaction.objects
-            .filter(categories__colleague_id__in=ids).values('categories__colleague_id')
+            .filter(categories__colleague_id__in=ids, splits__isnull=True).values('categories__colleague_id')
             .annotate(s=Sum('withdrawal'))}
+    # پرداختِ حقوق داخلِ تفکیکِ یک برداشت (مثلِ پروژه‌ها در project_balances)
+    for s in (TransactionSplit.objects.filter(category__colleague_id__in=ids, transaction__withdrawal__gt=0)
+              .values('category__colleague_id').annotate(s=Sum('amount'))):
+        cid = s['category__colleague_id']
+        paid[cid] = paid.get(cid, 0) + abs(s['s'] or 0)
     return {cid: int(owed.get(cid, 0)) - int(paid.get(cid, 0)) for cid in ids}
 
 

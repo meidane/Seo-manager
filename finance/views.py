@@ -61,10 +61,11 @@ def _pnl_by_category(request, start, end):
         inv_income[li.category_id] = inv_income.get(li.category_id, 0) + int(li.total)
     cats = []
     cats_total = {'invoice': 0, 'deposit': 0, 'income': 0, 'expense': 0, 'net': 0}
+    # تفکیک‌ها هم به بابتِ خودشان می‌روند (قبلاً مبلغِ تراکنشِ تفکیک‌شده در هیچ بابتی شمرده نمی‌شد)
+    from .alloc import by_category
+    agg = by_category(tx)
     for c in Category.objects.filter(is_salary=False):
-        ct = tx.filter(categories=c)
-        exp = ct.aggregate(s=Sum('withdrawal'))['s'] or 0
-        dep = ct.aggregate(s=Sum('deposit'))['s'] or 0
+        dep, exp = agg.get(c.id, (0, 0))
         invc = inv_income.get(c.id, 0)
         income_c = invc if income_mode == 'invoice' else dep
         net = income_c - exp
@@ -110,8 +111,10 @@ class FinanceDashboardView(LoginRequiredMixin, FinancePermMixin, DateRangeMixin,
         salary_rows = []
         owed_by_col = {r['payroll__colleague_id']: r['s'] or 0 for r in PayrollItem.objects
                        .values('payroll__colleague_id').annotate(s=Sum('amount'))}
+        from .alloc import by_category
+        cat_agg = by_category(tx)
         for c in Category.objects.filter(is_salary=True, colleague__isnull=False):
-            paid = tx.filter(categories=c).aggregate(s=Sum('withdrawal'))['s'] or 0
+            paid = cat_agg.get(c.id, (0, 0))[1]
             owed = owed_by_col.get(c.colleague_id, 0)
             salary_rows.append({'name': c.name, 'color': c.color,
                                 'expense': int(owed), 'paid': int(paid)})
@@ -772,8 +775,12 @@ def tx_apply_suggestions(request):
         if action == 'reject':
             reject_suggestion(sg, request.user)
         else:
-            t = apply_suggestion(sg, request.user)
-            rows.append({'id': t.id, 'project': t.project_id or '', 'categories': sg.categories, 'note': t.note})
+            try:
+                t = apply_suggestion(sg, request.user)
+            except ValueError as e:
+                return JsonResponse({'detail': str(e)}, status=400)
+            rows.append({'id': t.id, 'project': t.project_id or '', 'categories': sg.categories, 'note': t.note,
+                         'split': bool(sg.splits)})
         done += 1
     return JsonResponse({'ok': True, 'applied': done, 'rows': rows})
 

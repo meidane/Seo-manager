@@ -91,6 +91,7 @@
   .ai-sug .ai-ok:hover{background:var(--ok-fg);color:#052}
   .ai-sug .ai-no:hover{color:var(--danger);border-color:var(--danger)}
   .ai-sug .ai-view{color:var(--primary-400)}
+  .ai-sug .ai-split{font-weight:600;color:var(--warn-fg,#e0a83a);margin-inline-end:4px}
   .ai-sug .ai-view:hover{background:var(--primary-soft);border-color:var(--primary-ring)}
   #tx-results.is-loading{opacity:.5;pointer-events:none;transition:opacity .12s}
 </style>
@@ -265,6 +266,7 @@
     try{
       const d=await App.fetchJSON(SUG_URL,{method:'POST',body:{ids:[+sug.dataset.id],action:'accept'}});
       const r=(d.rows||[])[0];
+      if(r && r.split){ App.toast('تفکیک ثبت شد','ok'); reloadTx(); return; }   // ردیف به حالتِ «تفکیک‌شده» + ردیف‌های فرزند می‌رود
       if(r){
         const sel=row.querySelector('.tx-f[data-f="project"]'); if(sel && r.project){ sel.value=String(r.project); sel.dispatchEvent(new Event('rs-refresh')); }
         const cell=row.querySelector('.txcat-cell'); if(cell) (r.categories||[]).forEach(c=>addChip(cell, String(c)));

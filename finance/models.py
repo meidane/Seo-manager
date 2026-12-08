@@ -143,6 +143,8 @@ class TxSuggestion(models.Model):
     project = models.ForeignKey('projects.Project', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     categories = models.JSONField('بابت‌ها (id)', default=list, blank=True)
     note = models.CharField('توضیح', max_length=255, blank=True)
+    # پیشنهادِ تفکیک: [{amount, project(id), category(id), note}] — اگر پر باشد، تأیید = ساختِ TransactionSplitها
+    splits = models.JSONField('تفکیکِ پیشنهادی', default=list, blank=True)
     why = models.TextField('چرا', blank=True)
     refs = models.JSONField('رفرنس‌ها', default=list, blank=True)
     status = models.CharField('وضعیت', max_length=10, default=PENDING, db_index=True)
