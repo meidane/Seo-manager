@@ -356,11 +356,108 @@ MIME = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp
         '.avif': 'image/avif', '.svg': 'image/svg+xml', '.pdf': 'application/pdf', '.mp4': 'video/mp4', '.zip': 'application/zip'}
 
 
-def upload_media(site, source=None, data_base64=None, filename=None, alt='', title='', caption=''):
-    if data_base64:
+def _filebox_file(org, ref):
+    """ارجاع به «فایل‌ها»ی پنل → SharedFile (اسکوپ به همین سازمان). قالب‌ها: `/f/<id سازمان>/<پوشه>/<نام>` یا آدرسِ کاملش،
+    یا مسیرِ نسبی `پوشه/زیرپوشه/نام.jpg` (یا فقط نام اگر در کلِ «فایل‌ها» یکتا باشد)."""
+    from urllib.parse import unquote
+
+    from filebox.models import SharedFile, SharedFolder
+    path = unquote(urlparse(ref).path if re.match(r'^https?://', ref, re.I) else ref).replace('\\', '/').strip()
+    m = re.match(r'^/?f/([^/]+)/(.+)$', path)
+    if m:
+        if m.group(1) != str(org.pk):
+            raise WPError('این فایل مالِ سازمانِ دیگری است.')
+        path = m.group(2)
+    elif re.match(r'^(/|[A-Za-z]:)', path):
+        return None  # مسیرِ مطلقِ دیسک
+    parts = [p for p in path.split('/') if p]
+    if not parts:
+        return None
+    qs = SharedFile.all_objects.filter(organization=org)
+    folder = None
+    for name in parts[:-1]:
+        folder = SharedFolder.all_objects.filter(organization=org, parent=folder, name=name).first()
+        if not folder:
+            return None
+    f = qs.filter(folder=folder, name=parts[-1]).first()
+    if not f and len(parts) == 1:
+        hits = list(qs.filter(name=parts[0])[:2])
+        f = hits[0] if len(hits) == 1 else None
+    return f
+
+
+def read_file(org, ref):
+    """`file_path` → (bytes, نامِ فایل) از دیسکِ خودِ سرور (بدونِ عبورِ محتوا از مدل). ترتیب: «فایل‌ها»ی پنل، بعد مسیرِ
+    مطلقِ دیسکِ سرور فقط داخلِ `settings.MCP_LOCAL_ROOTS`. فایلِ کامپیوترِ کاربر روی سرور نیست → خطا راهِ آپلودِ بی‌توکن را می‌گوید."""
+    from pathlib import Path
+
+    from django.conf import settings
+    ref = str(ref or '').strip()
+    if not ref:
+        raise WPError('file_path خالی است.')
+    f = _filebox_file(org, ref)
+    if f:
+        with f.file.open('rb') as fh:
+            return fh.read(), f.name
+    roots = [Path(r).resolve() for r in getattr(settings, 'MCP_LOCAL_ROOTS', []) if r]
+    p = Path(ref)
+    if p.is_absolute() and roots:
+        rp = p.resolve()
+        if any(rp == r or r in rp.parents for r in roots):
+            if not rp.is_file():
+                raise WPError(f'فایل روی سرور پیدا نشد: {ref}')
+            return rp.read_bytes(), rp.name
+    raise WPError(f'«{ref}» در «فایل‌ها»ی پنل پیدا نشد (مسیرِ مجازِ دیسکِ سرور هم نیست). فایلِ کامپیوترِ خودت را بدونِ مصرفِ توکن '
+                  'بفرست: curl -F file=@a.jpg "<آدرسِ همین کانکتور>upload/?site=<سایت>" (مستقیم به وردپرس → id/url) یا بدونِ '
+                  'site (ذخیره در «فایل‌ها» → مسیرِ برگشتی را به file_path بده).')
+
+
+def optimize_image(buf, name, max_width=None, fmt=None, quality=None):
+    """کوچک‌کردن/تبدیلِ عکس روی سرور (Pillow) — هوش مصنوعی لازم نیست خودش عکس را پردازش کند. fmt: webp|jpg|png|avif."""
+    ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+    fmt = (fmt or '').lower().replace('jpeg', 'jpg')
+    if not (max_width or fmt) or ext in ('svg', 'gif', 'pdf', 'mp4', 'zip'):
+        return buf, name
+    from io import BytesIO
+
+    from PIL import Image, ImageOps
+    try:
+        im = ImageOps.exif_transpose(Image.open(BytesIO(buf)))
+    except Exception:  # noqa: BLE001 — فایلِ غیرِ عکس: دست‌نخورده
+        return buf, name
+    mw = int(max_width or 0)
+    changed = False
+    if mw and im.width > mw:
+        im = im.resize((mw, round(im.height * mw / im.width)), Image.LANCZOS)
+        changed = True
+    out_ext = fmt or ext
+    if not changed and out_ext == ext.replace('jpeg', 'jpg'):
+        return buf, name
+    pil = {'webp': 'WEBP', 'jpg': 'JPEG', 'png': 'PNG', 'avif': 'AVIF'}.get(out_ext)
+    if not pil:
+        return buf, name
+    if pil == 'JPEG' and im.mode not in ('RGB', 'L'):
+        im = im.convert('RGB')
+    o = BytesIO()
+    im.save(o, pil, **({'quality': int(quality or 82)} if pil != 'PNG' else {'optimize': True}))
+    base = name.rsplit('.', 1)[0] if '.' in name else name
+    return o.getvalue(), f'{base}.{out_ext}'
+
+
+def upload_media(site, source=None, data_base64=None, filename=None, alt='', title='', caption='',
+                 file_path=None, max_width=None, fmt=None, quality=None, buf=None):
+    """منبع: buf (بایت‌ها، از endpointِ upload) | file_path («فایل‌ها»ی پنل/دیسکِ مجاز) | data_base64 | source (http؛ لینکِ
+    «فایل‌ها»ی همین سازمان یا مسیرِ نسبی هم از دیسک خوانده می‌شود)."""
+    own = f'/f/{site.organization_id}/'
+    if buf is not None:
+        name = filename or 'file.jpg'
+    elif file_path or (source and (own in source or not re.match(r'^https?://', source, re.I))):
+        buf, name = read_file(site.organization, file_path or source)
+        name = filename or name
+    elif data_base64:
         buf = base64.b64decode(data_base64.split(',', 1)[-1])
         name = filename or 'file.jpg'
-    elif source and re.match(r'^https?://', source, re.I):
+    elif source:
         try:
             r = requests.get(source, headers={'User-Agent': UA}, timeout=60)
         except requests.RequestException as e:
@@ -373,10 +470,14 @@ def upload_media(site, source=None, data_base64=None, filename=None, alt='', tit
             ct = r.headers.get('content-type', '').split(';')[0]
             name += next((e for e, m in MIME.items() if m == ct), '.jpg')
     else:
-        raise WPError('source (آدرسِ http) یا data_base64 لازم است.')
+        raise WPError('یکی از file_path (فایل‌های پنل) / source (آدرسِ http) / data_base64 لازم است.')
+    size0 = len(buf)
+    buf, name = optimize_image(buf, name, max_width, fmt, quality)
     ext = ('.' + name.rsplit('.', 1)[-1].lower()) if '.' in name else '.jpg'
     mime = MIME.get(ext, 'application/octet-stream')
-    ascii_name = re.sub(r'[^\w.-]+', '-', name).strip('-') or f'file{ext}'
+    # هدرِ HTTP فقط latin-1 می‌پذیرد → نامِ فارسی در filename*، نسخهٔ ASCII در filename (re.ASCII وگرنه \w حروفِ فارسی را نگه می‌دارد)
+    stem = re.sub(r'[^\w-]+', '-', name.rsplit('.', 1)[0], flags=re.ASCII).strip('-') or 'file'
+    ascii_name = stem + ext
     from urllib.parse import quote
     r = request(site, 'wp/v2/media', 'POST', body=buf, timeout=180, headers={
         'Content-Type': mime, 'Content-Disposition': f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(name)}'})
@@ -387,7 +488,65 @@ def upload_media(site, source=None, data_base64=None, filename=None, alt='', tit
             request(site, f"wp/v2/media/{media['id']}", 'POST', body=upd)
         except WPError:
             pass
-    return {'id': media['id'], 'url': media.get('source_url'), 'alt': alt}
+    out = {'id': media['id'], 'url': media.get('source_url'), 'alt': alt}
+    if len(buf) != size0:
+        out['kb'] = f'{size0 // 1024}→{len(buf) // 1024}'
+    return out
+
+
+def upload_many(site, items, common=None):
+    """چند فایل در یک فراخوانی؛ خطای هر ردیف جدا برمی‌گردد و بقیه ادامه می‌یابند. ردیف = رشته (file_path) یا دیکشنری."""
+    c = common or {}
+    out = []
+    for it in items or []:
+        it = {'file_path': it} if isinstance(it, str) else dict(it or {})
+        try:
+            out.append(upload_media(site, it.get('source'), it.get('data_base64'), it.get('filename'), it.get('alt') or '',
+                                    it.get('title') or '', it.get('caption') or '',
+                                    file_path=it.get('file_path') or it.get('local_path'),
+                                    max_width=it.get('max_width', c.get('max_width')), fmt=it.get('format', c.get('format')),
+                                    quality=it.get('quality', c.get('quality'))))
+        except WPError as e:
+            out.append({'error': str(e), 'ref': it.get('file_path') or it.get('local_path') or it.get('source') or it.get('filename')})
+    return out
+
+
+_IMG_TAG = re.compile(r'<img\b[^>]*>', re.I)
+_ATTR = lambda n: re.compile(r'\b' + n + r'\s*=\s*(["\'])(.*?)\1', re.I | re.S)  # noqa: E731
+_SRC, _ALT = _ATTR('src'), _ATTR('alt')
+
+
+def localize_images(site, html, common=None, warnings=None):
+    """عکس‌های داخلِ متن که از «فایل‌ها»ی پنل‌اند (مسیرِ نسبی، /f/… یا لینکِ کاملِ /f/<این سازمان>/…) → آپلود به همان سایت و
+    جایگزینیِ src با آدرسِ وردپرس. لینکِ http دیگر و data: دست نمی‌خورد. هر src فقط یک بار آپلود می‌شود."""
+    if not html or '<img' not in html.lower():
+        return html, []
+    c, done, uploaded = common or {}, {}, []
+    own = f'/f/{site.organization_id}/'
+
+    def sub(m):
+        tag = m.group(0)
+        s = _SRC.search(tag)
+        if not s:
+            return tag
+        src = htmlmod.unescape(s.group(2)).strip()
+        if src.startswith('data:') or (re.match(r'^(https?:)?//', src, re.I) and own not in src):
+            return tag
+        if src not in done:
+            a = _ALT.search(tag)
+            try:
+                done[src] = upload_media(site, file_path=src, alt=htmlmod.unescape(a.group(2)) if a else '',
+                                         max_width=c.get('max_width'), fmt=c.get('format'), quality=c.get('quality'))
+                uploaded.append(done[src])
+            except WPError as e:
+                done[src] = None
+                if warnings is not None:
+                    warnings.append(f'عکسِ متن «{src}»: {e}')
+        r = done[src]
+        if not r:
+            return tag
+        return tag[:s.start()] + f'src="{r["url"]}"' + tag[s.end():]
+    return _IMG_TAG.sub(sub, html), uploaded
 
 
 # ───────────── طبقه‌بندی و سئو ─────────────

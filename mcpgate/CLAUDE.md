@@ -11,8 +11,16 @@ OpenAI/Anthropic در دسترس نیستند). **عمداً بدونِ محدو
 - **endpoint:** `/mcp/<token>/` (یا `/mcp/` با `Authorization: Bearer <token>`)، `csrf_exempt` + CORS. `views._handle`:
   initialize / tools/list / tools/call / ping؛ notification → 202. هر خطای ابزار → `isError` (هرگز ۵۰۰).
 - **ابزارها** (`tools.py: TOOLS` + `run`): `sites`, `wp_check`, `wp_api` (هر مسیر/متد)، `site_tools`/`site_call` (پراکسیِ MCPِ سایت)،
-  `wp_find`, `wp_get`, `wp_save_post`, `wp_save_term`, `wp_upload_media` (URL/base64)، `wp_internal_links`.
+  `wp_find`, `wp_get` (`ids` = چندتا با هم)، `wp_save_post`, `wp_save_term`, `wp_upload_media`, `wp_internal_links`.
   نسخهٔ پایتونیِ `chatgpt-connector/plugin/server/wp.mjs` است (بدونِ پرامپت/فایل/تحقیقِ رقبا — آن‌ها مالِ برنامهٔ ویندوزی‌اند).
+- **رسانهٔ کم‌مصرف (`wp.py: read_file/upload_media/upload_many/optimize_image/localize_images`):** `file_path` را **سرورِ پنل از دیسکِ
+  خودش** می‌خواند (محتوا از گفتگو رد نمی‌شود): «فایل‌ها»ی پنل (`پوشه/نام.jpg`، نامِ یکتا، `/f/<org>/…` یا لینکِ کاملش؛ سازمانِ دیگر
+  ممنوع) یا مسیرِ مطلق **فقط** داخلِ `MCP_LOCAL_ROOTS` (env، با ویرگول؛ خالی = هیچ — دیسکِ سرور آزاد نیست). پنل روی سرورِ لینوکسی است،
+  پس مسیرِ کامپیوترِ کاربر/AI آنجا نیست → **`/mcp/<token>/upload/`** (`views.upload`، multipart `file` چندتایی): با `?site=` مستقیم
+  به وردپرس، بدونش در «فایل‌ها»/پوشهٔ `MCP` (`file_path` برمی‌گرداند). `items` = چند فایل در یک فراخوانی؛ `max_width/format(webp)/
+  quality` با Pillow روی سرور. `wp_save_post`: `featured_image` هم مسیرِ «فایل‌ها» می‌گیرد و `<img>`/`![](…)`ِ متن که از «فایل‌ها»ی
+  همین سازمان‌اند خودکار آپلود و src عوض می‌شود (`images` = تنظیمِ کوچک‌سازی). نامِ فارسی: `filename` ASCII + `filename*` UTF-8
+  (قبلاً فایلِ فارسی‌نام با خطای latin-1 آپلود نمی‌شد).
 - **کلاینت** (`wp.py`): `request` (Application Password؛ پاسخِ HTML از `/wp-json/` → یک بار `?rest_route=` و کش ۱روز)،
   `mcp` = کلاینتِ MCPِ سایت: initialize → `Mcp-Session-Id` → `notifications/initialized` → متد؛ پاسخِ JSON یا SSE؛ سشن ۲۰دقیقه
   در cache، 400/404 → سشنِ تازه. مسیر: `mcp_path` (پیش‌فرض `mcp/novamira`) و بعد `mcp/mcp-adapter-default-server`؛ مسیرِ کارکرده
@@ -27,6 +35,7 @@ OpenAI/Anthropic در دسترس نیستند). **عمداً بدونِ محدو
 ## تست
 `scratchpad`-مانند: یک وردپرسِ ساختگیِ پایتونی (REST + `mcp/novamira` با session و پاسخِ SSE) بالا بیاور، `MCPSite` بساز و با curl
 `initialize` / `tools/list` / `tools/call` را روی `/mcp/<token>/` بزن (همهٔ ابزارها + خطای سایتِ ناموجود + توکنِ غلط → 401).
+رسانه: `python mcpgate/devtest_media.py` (وردپرسِ ساختگی + DBِ تست، بدونِ دست‌زدن به db.sqlite3؛ `PYTHONIOENCODING=utf-8`). venv: `C:/dev/venvs/seo-manager`.
 
 ## MCPِ خودِ پنل — `/mcp/<token>/panel/` (همان توکن، کانکتورِ جدا تا هر گفتگو فقط ابزارهای لازم را بار کند)
 ابزارها در `panel/registry.py` (`TOOLS` با توضیحِ کوتاه + `INSTRUCTIONS` که قالبِ ردیفِ تسک را یک‌جا می‌گوید + `HANDLERS`):

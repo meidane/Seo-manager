@@ -10,6 +10,8 @@ urlpatterns = [
     path('mcp/<str:token>/panel', views.endpoint_panel),
     path('mcp/<str:token>/skills/', views.endpoint_skills, name='endpoint_skills'),  # اسکیل‌ها (skills/mcp.py)
     path('mcp/<str:token>/skills', views.endpoint_skills),
+    path('mcp/<str:token>/upload/', views.upload, name='upload'),  # آپلودِ بی‌توکن با curl (فایلِ کامپیوترِ AI → وردپرس/«فایل‌ها»)
+    path('mcp/<str:token>/upload', views.upload),
     path('mcp/<str:token>/', views.endpoint, name='endpoint'),
     path('mcp/<str:token>', views.endpoint),  # بدونِ اسلشِ آخر هم (POST ریدایرکت نمی‌شود)
     path('settings/mcp/', views.page, name='page'),

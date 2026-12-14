@@ -154,6 +154,71 @@ def endpoint(request, token='', kind='site'):
     return _cors(resp)
 
 
+UPLOAD_FOLDER = 'MCP'
+UPLOAD_MAX = 50 * 1024 * 1024
+
+
+@csrf_exempt
+def upload(request, token=''):
+    """آپلودِ بی‌توکن برای هوش مصنوعیِ دارای شِل (Claude Code و…): `curl -F file=@a.jpg -F file=@b.png "/mcp/<token>/upload/?site=x"`.
+    با `site` → مستقیم به کتابخانهٔ رسانهٔ وردپرس (id/url)؛ بدونِ site → «فایل‌ها»ی پنل، پوشهٔ `folder` (پیش‌فرض MCP) → `file_path`
+    برای wp_upload_media/featured_image/عکسِ داخلِ متن. پارامترها (کوئری یا فرم): site, alt, title, max_width, format, quality, folder."""
+    if request.method == 'OPTIONS':
+        return _cors(HttpResponse(status=204))
+    gate = _gate_from(request, token)
+    if not gate:
+        return _cors(JsonResponse({'error': 'توکنِ MCP نامعتبر یا غیرفعال است'}, status=401))
+    if request.method != 'POST':
+        return _cors(JsonResponse({'usage': 'curl -F file=@a.jpg "' + request.build_absolute_uri() + '?site=<سایت>"'}))
+    files = request.FILES.getlist('file') or list(request.FILES.values())
+    if not files:
+        return _cors(JsonResponse({'error': 'فایلی نیامد: -F file=@مسیر'}, status=400))
+    gate._base = request.build_absolute_uri('/')
+    q = lambda k: request.POST.get(k) or request.GET.get(k)  # noqa: E731
+    org, t0, out = gate.organization, time.monotonic(), []
+    site_name = q('site')
+    try:
+        site = T.get_site(org, site_name) if site_name else None
+    except T.ToolError as e:
+        return _cors(JsonResponse({'error': str(e)}, status=400))
+    for f in files:
+        if f.size > UPLOAD_MAX:
+            out.append({'name': f.name, 'error': 'حجم بیش از ۵۰MB'})
+            continue
+        try:
+            if site:
+                r = wp.upload_media(site, filename=f.name, buf=f.read(), alt=q('alt') or '', title=q('title') or '',
+                                    max_width=q('max_width'), fmt=q('format'), quality=q('quality'))
+            else:
+                r = _save_to_filebox(gate, f, q('folder') or UPLOAD_FOLDER)
+            out.append({'name': f.name, **r})
+        except Exception as e:  # noqa: BLE001
+            out.append({'name': f.name, 'error': str(e)[:500]})
+    err = '; '.join(x['error'] for x in out if 'error' in x)
+    MCPLog.objects.create(organization=org, site=site.key if site else '', tool='upload',
+                          summary=', '.join(f.name for f in files)[:300], ok=not err, error=err[:2000],
+                          ms=int((time.monotonic() - t0) * 1000))
+    return _cors(JsonResponse({'files': out}, status=400 if all('error' in x for x in out) else 200,
+                              json_dumps_params={'ensure_ascii': False}))
+
+
+def _save_to_filebox(gate, f, folder_path):
+    """ذخیره در «فایل‌ها»ی پنل (هم‌نام = جایگزینیِ محتوا، لینک ثابت می‌ماند). → {file_path, link}."""
+    from filebox.models import SharedFile, SharedFolder
+    org, folder = gate.organization, None
+    for name in [p for p in str(folder_path).replace('\\', '/').split('/') if p.strip()]:
+        name = name.strip()[:120]
+        folder = (SharedFolder.all_objects.filter(organization=org, parent=folder, name=name).first()
+                  or SharedFolder.all_objects.create(organization=org, parent=folder, name=name))
+    rec = (SharedFile.all_objects.filter(organization=org, folder=folder, name=f.name).first()
+           or SharedFile(organization=org, folder=folder, name=f.name[:200], uploaded_by=gate.user))
+    rec.file = f
+    rec.size = f.size
+    rec.save()
+    rel = '/'.join([d.name for d in (folder.chain() if folder else [])] + [rec.name])
+    return {'file_path': rel, 'link': gate._base.rstrip('/') + rec.public_path()}
+
+
 # ───────────── صفحهٔ تنظیمات ─────────────
 def _gate(org, user=None):
     gate, _ = MCPGate.objects.get_or_create(organization=org)
@@ -201,6 +266,7 @@ def page(request):
         'mcp_url': request.build_absolute_uri(f'/mcp/{gate.token}/'),
         'mcp_panel_url': request.build_absolute_uri(f'/mcp/{gate.token}/panel/'),
         'mcp_skills_url': request.build_absolute_uri(f'/mcp/{gate.token}/skills/'),
+        'mcp_upload_url': request.build_absolute_uri(f'/mcp/{gate.token}/upload/'),
         'sites': [s.brief() for s in MCPSite.objects.filter(organization=org)],
         'logs': MCPLog.objects.filter(organization=org)[:40],
         'sync_sites': sync_sites,

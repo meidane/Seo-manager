@@ -41,16 +41,20 @@ TOOLS = [
                          'limit': S('integer', 'پیش‌فرض ۱۰')}, ['query'])},
     {'name': 'wp_get', 'description': 'خواندنِ یک نوشته/برگه/محصول یا دسته. format: text (پیش‌فرض) | html | none.',
      'inputSchema': obj({'site': SITE, 'type': S('string', 'post | page | product | category | product_cat | …'),
-                         'id': S('integer', 'شناسه'), 'format': S('string', 'text | html | none'),
-                         'max_chars': S('integer', 'سقفِ طول (پیش‌فرض ۲۰۰۰۰)')}, ['type', 'id'])},
+                         'id': S('integer', 'شناسه'), 'ids': S('array', 'چند شناسه با هم (تا ۳۰) به‌جای id', items={'type': 'integer'}),
+                         'format': S('string', 'text | html | none'),
+                         'max_chars': S('integer', 'سقفِ طول (پیش‌فرض ۲۰۰۰۰)')}, ['type'])},
     {'name': 'wp_save_post', 'description': 'ساخت/ویرایشِ نوشته، برگه یا محصول (پیش‌فرض پیش‌نویس). content: Markdown یا HTML. '
-     'categories/tags با id یا نام (نامِ ناموجود ساخته می‌شود). featured_image: id رسانه یا URL. نسخهٔ قبلی در لاگِ پنل ذخیره می‌شود.',
+     'categories/tags با id یا نام (نامِ ناموجود ساخته می‌شود). featured_image: id رسانه، URL یا مسیرِ «فایل‌ها»ی پنل. '
+     'عکس‌های داخلِ متن با مسیرِ «فایل‌ها»ی پنل (مثلاً ![alt](عکس‌ها/a.jpg)) خودکار به سایت آپلود و آدرسشان جایگزین می‌شود '
+     '(images: کوچک‌کردن/webp همه). نسخهٔ قبلی در لاگِ پنل ذخیره می‌شود.',
      'inputSchema': obj({'site': SITE, 'type': S('string', 'post (پیش‌فرض) | page | product'), 'id': S('integer', 'برای ویرایش'),
                          'title': S('string', 'عنوان'), 'content': S('string', 'متن (Markdown یا HTML)'),
                          'content_format': S('string', 'auto | markdown | html'), 'excerpt': S('string', 'خلاصه'),
                          'status': S('string', 'draft (پیش‌فرض) | pending | publish | private | future'), 'slug': S('string', 'نامک'),
                          'categories': S('array', 'id یا نام', items={'type': 'string'}), 'tags': S('array', 'id یا نام', items={'type': 'string'}),
-                         'featured_image': S('string', 'id رسانه یا URL'), 'featured_alt': S('string', 'alt'),
+                         'featured_image': S('string', 'id رسانه، URL یا مسیرِ «فایل‌ها»ی پنل'), 'featured_alt': S('string', 'alt'),
+                         'images': obj({'max_width': S('integer', 'px'), 'format': S('string', 'webp | jpg'), 'quality': S('integer', '۱–۱۰۰')}),
                          'seo': SEO, 'parent': S('integer', 'والد'), 'date': S('string', 'تاریخِ ISO'),
                          'fields': S('object', 'هر فیلدِ RESTِ دیگر (meta، regular_price و…)')})},
     {'name': 'wp_save_term', 'description': 'ساخت/ویرایشِ دسته/برچسب (پیش‌فرض دستهٔ محصول product_cat) — مثلاً متنِ توضیحاتِ دسته.',
@@ -58,9 +62,18 @@ TOOLS = [
                          'id': S('integer', 'برای ویرایش'), 'name': S('string', 'نام'), 'slug': S('string', 'نامک'),
                          'parent': S('integer', 'والد'), 'description': S('string', 'توضیحات (Markdown یا HTML)'),
                          'description_format': S('string', 'auto | markdown | html'), 'seo': SEO, 'fields': S('object', 'فیلدهای دیگر')})},
-    {'name': 'wp_upload_media', 'description': 'آپلودِ عکس/فایل به کتابخانهٔ رسانه از URL یا base64 → id و آدرس.',
-     'inputSchema': obj({'site': SITE, 'source': S('string', 'آدرسِ http فایل'), 'data_base64': S('string', 'محتوای base64 (به‌جای source)'),
-                         'filename': S('string', 'نامِ فایل'), 'alt': S('string', 'alt'), 'title': S('string', 'عنوان')})},
+    {'name': 'wp_upload_media', 'description': 'آپلودِ عکس/فایل به کتابخانهٔ رسانه → id و آدرس. کم‌مصرف‌ترین راه file_path است: سرورِ پنل '
+     'فایل را خودش از دیسک می‌خواند (محتوا از گفتگو رد نمی‌شود). file_path = مسیرِ «فایل‌ها»ی پنل (پوشه/نام.jpg یا لینکِ /f/…). '
+     'فایلِ روی کامپیوترِ خودت را با یک curl بی‌توکن بفرست: curl -F file=@a.jpg "<آدرسِ کانکتور>upload/?site=<سایت>" '
+     '(چند -F file=@ مجاز؛ بدونِ site در «فایل‌ها» ذخیره می‌شود). چند فایل با هم: items. '
+     'max_width/format(webp)/quality عکس را روی سرور کوچک/تبدیل می‌کند. base64 فقط آخرین راه (پرمصرف).',
+     'inputSchema': obj({'site': SITE, 'file_path': S('string', 'مسیرِ فایل در «فایل‌ها»ی پنل (یا مسیرِ مجازِ دیسکِ سرور)'),
+                         'source': S('string', 'آدرسِ http فایل'), 'data_base64': S('string', 'محتوای base64 (پرمصرف؛ آخرین راه)'),
+                         'filename': S('string', 'نامِ فایل'), 'alt': S('string', 'alt'), 'title': S('string', 'عنوان'),
+                         'items': S('array', 'چند فایل در یک فراخوانی: هر ردیف رشتهٔ file_path یا {file_path|source, filename, alt, title}',
+                                    items={}),
+                         'max_width': S('integer', 'کوچک‌کردن تا این عرض (px)'), 'format': S('string', 'webp | jpg | png (تبدیل روی سرور)'),
+                         'quality': S('integer', 'کیفیت ۱–۱۰۰ (پیش‌فرض ۸۲)')})},
     {'name': 'wp_internal_links', 'description': 'پیشنهادِ لینکِ داخلی: برای هر عبارت، مطالب/برگه‌ها/محصولات/دسته‌های مرتبطِ منتشرشده.',
      'inputSchema': obj({'site': SITE, 'keywords': S('array', 'عبارت‌ها', items={'type': 'string'}),
                          'limit': S('integer', 'برای هر عبارت (پیش‌فرض ۵)')}, ['keywords'])},
@@ -149,6 +162,15 @@ def run(org, name, a, log):
             out += [{'id': x['id'], 'type': x.get('subtype'), 'title': htmlmod.unescape(x.get('title') or ''), 'url': x.get('url')} for x in rows]
         return out
 
+    if name == 'wp_get' and a.get('ids'):  # چند شناسه در یک فراخوانی (هر کدام با سقفِ max_chars؛ خطای هر ردیف جدا)
+        out = []
+        for i in list(a['ids'])[:30]:
+            try:
+                out.append(run(org, 'wp_get', {**a, 'ids': None, 'id': i}, {}))
+            except (wp.WPError, ToolError) as e:
+                out.append({'id': i, 'error': str(e)[:300]})
+        return out
+
     if name == 'wp_get':
         t, fmt, mx = a.get('type') or 'post', a.get('format') or 'text', int(a.get('max_chars') or 20000)
         if wp.is_taxonomy(t):
@@ -194,8 +216,15 @@ def run(org, name, a, log):
                 'edit': f"{site.url.rstrip('/')}/wp-admin/term.php?taxonomy={tax}&tag_ID={r['id']}", 'seo': seo}
 
     if name == 'wp_upload_media':
-        log['summary'] = (a.get('filename') or a.get('source') or '')[:300]
-        return wp.upload_media(site, a.get('source'), a.get('data_base64'), a.get('filename'), a.get('alt') or '', a.get('title') or '')
+        common = {k: a.get(k) for k in ('max_width', 'format', 'quality')}
+        if a.get('items'):
+            log['summary'] = f"{len(a['items'])} فایل"
+            res = wp.upload_many(site, a['items'], common)
+            return {'uploaded': [r for r in res if 'id' in r], 'errors': [r for r in res if 'error' in r] or None}
+        fp = a.get('file_path') or a.get('local_path')
+        log['summary'] = (fp or a.get('filename') or a.get('source') or '')[:300]
+        return wp.upload_media(site, a.get('source'), a.get('data_base64'), a.get('filename'), a.get('alt') or '', a.get('title') or '',
+                               file_path=fp, max_width=common['max_width'], fmt=common['format'], quality=common['quality'])
 
     if name == 'wp_internal_links':
         out = []
@@ -245,6 +274,7 @@ def save_post(site, a, log):
     kind, base, wc = wp.post_base(site, a.get('type') or 'post')
     warnings = []
     content = wp.prepare_html(a.get('content'), a.get('content_format') or 'auto')
+    content, inline_imgs = wp.localize_images(site, content, a.get('images'), warnings)
     featured = None
     fi = a.get('featured_image')
     if fi not in (None, '', 'none'):
@@ -252,7 +282,9 @@ def save_post(site, a, log):
             featured = {'id': int(fi)}
         else:
             try:
-                featured = wp.upload_media(site, fi, alt=a.get('featured_alt') or a.get('title') or '')
+                im = a.get('images') or {}
+                featured = wp.upload_media(site, fi, alt=a.get('featured_alt') or a.get('title') or '',
+                                           max_width=im.get('max_width'), fmt=im.get('format'), quality=im.get('quality'))
             except wp.WPError as e:
                 warnings.append(f'تصویرِ شاخص: {e}')
     old = None
@@ -283,7 +315,8 @@ def save_post(site, a, log):
     return {'id': r['id'], 'type': kind, 'status': r.get('status'), 'link': link,
             'preview': link if r.get('status') == 'publish' else f"{root}/?p={r['id']}&preview=true",
             'edit': f"{root}/wp-admin/post.php?post={r['id']}&action=edit",
-            'words': wp.word_count(wp.html_to_text(content or '')), 'featured': featured, 'seo': seo, 'warnings': warnings or None}
+            'words': wp.word_count(wp.html_to_text(content or '')), 'featured': featured, 'seo': seo,
+            'images_uploaded': len(inline_imgs) or None, 'warnings': warnings or None}
 
 
 def to_content(out, max_chars=60000):
