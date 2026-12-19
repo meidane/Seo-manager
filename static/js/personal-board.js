@@ -37,10 +37,16 @@
     .format(new Date(iso + 'T12:00:00Z')).replace(/[^\d/]/g, '');
   const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
-  // ساعت‌های کاری (۹ تا ۲۴) بلند و خوانا، ساعت‌های کم‌کار (۰ تا ۹) فشرده — کارِ آن ساعت‌ها هم دیده می‌شود
-  const HOUR = 64, SMALL = 18, WORK_FROM = 9, SNAP = 15;
-  const HH = Array.from({ length: 24 }, (_, h) => (h < WORK_FROM ? SMALL : HOUR));
-  const TOP = HH.reduce((a, h, i) => (a.push(a[i] + h), a), [0]);   // TOP[24] = کلِ ارتفاع
+  // ساعت‌های کاری (۹ تا ۲۰) بلند، شب و صبحِ زود فشرده؛ ساعتِ فشرده‌ای که کاری در آن هست هم‌اندازهٔ بقیه باز می‌شود
+  const HOUR = 52, SMALL = 16, WORK_FROM = 9, WORK_TO = 20, SNAP = 15;
+  let HH = [], TOP = [];
+  function layoutHours(slots) {
+    const used = new Set();
+    slots.forEach(([s, e]) => { for (let h = Math.floor(s / 60); h < Math.min(24, Math.ceil(e / 60)); h++) used.add(h); });
+    HH = Array.from({ length: 24 }, (_, h) => (h >= WORK_FROM && h < WORK_TO) || used.has(h) ? HOUR : SMALL);
+    TOP = HH.reduce((a, h, i) => (a.push(a[i] + h), a), [0]);   // TOP[24] = کلِ ارتفاع
+  }
+  layoutHours([]);
   const yAt = (m) => { m = Math.max(0, Math.min(1440, m)); const h = Math.min(23, Math.floor(m / 60)); return TOP[h] + (m - h * 60) / 60 * HH[h]; };
   const minAt = (y) => { y = Math.max(0, Math.min(TOP[24], y)); let h = 0; while (h < 23 && TOP[h + 1] <= y) h++; return h * 60 + (y - TOP[h]) / HH[h] * 60; };
   const span = (s, len) => Math.max(22, yAt(s + len) - yAt(s) - 3);
@@ -57,7 +63,26 @@
 
   const T = () => data.today;
   const DONE = { k: 'done', label: 'انجام‌شده', color: 'slate' };   // همیشه آخر، بعد از ستون‌های سفارشی
-  const cols = () => FIXED.concat((data.columns || []).map((c) => ({ k: c.lane, label: c.title, color: c.color, custom: c })), [DONE]);
+  // چیدمانِ هر کاربر (data.layout): ترتیب + نام/رنگ/پنهانِ ستون‌های ثابت. کارِ ستونِ پنهان در «برای انجام» دیده می‌شود.
+  const LOCKED = ['day', 'todo'];
+  const fixedCols = () => FIXED.map((f) => { const o = (data.layout.fixed || {})[f.k] || {}; return { ...f, label: o.title || f.label, color: o.color || f.color, hidden: !!o.hidden, fixed: true }; });
+  function allCols() {
+    const list = fixedCols().concat((data.columns || []).map((c) => ({ k: c.lane, label: c.title, color: c.color, custom: c })));
+    const ord = data.layout.order || [], at = (k) => { const i = ord.indexOf(k); return i < 0 ? 1000 + list.findIndex((c) => c.k === k) : i; };
+    return list.sort((a, b) => at(a.k) - at(b.k));
+  }
+  const cols = () => allCols().filter((c) => !c.hidden).concat([DONE]);
+  async function saveLayout(next) {
+    const r = await App.fetchJSON('/personal/api/columns/', { method: 'PATCH', body: { layout: next } });
+    data.layout = r; render();
+  }
+  function moveCol(k, dir) {   // dir: -1 = یکی به راست (جلوتر)، +1 = یکی به چپ
+    const keys = allCols().filter((c) => !c.hidden).map((c) => c.k), i = keys.indexOf(k), j = i + dir;
+    if (i < 0 || j < 0 || j >= keys.length) return;
+    [keys[i], keys[j]] = [keys[j], keys[i]];
+    const hidden = allCols().filter((c) => c.hidden).map((c) => c.k);
+    return saveLayout({ ...data.layout, order: keys.concat(hidden) });
+  }
   function laneOf(t) {
     if (t.status === 'doing') return 'doing';
     const l = t.lane && t.lane !== 'todo' ? t.lane : 'todo';
@@ -80,10 +105,6 @@
     if (t.done) return doneHtml(t);
     const meta = [];
     if (t.stars) meta.push(starsTag(t.stars));
-    if (t.date && t.date < T()) meta.push(`<span class="pk-m is-bad">${icon('calendar')}${esc(fmt(t.date, { day: 'numeric', month: 'short' }))}</span>`);
-    else if (t.date === T()) { if (!inDay) meta.push(`<span class="pk-m is-today">${icon('calendar')}امروز${unscheduled(t) ? '' : ' ' + fa(t.time)}</span>`); }
-    else if (t.date) meta.push(`<span class="pk-m">${icon('calendar')}${esc(fmt(t.date, { day: 'numeric', month: 'short' }))}</span>`);
-    if (t.minutes) meta.push(`<span class="pk-m" title="تخمینِ زمان">${icon('hourglass')}${est(t.minutes)}</span>`);
     if (t.late) meta.push(`<span class="pk-m is-bad">${icon('alarm')}مهلت گذشته</span>`);
     return `<article class="pk-card${t.stars ? ' s' + t.stars : ''}" data-id="${t.id}" draggable="true" style="--pc:${pc(t)}">${check(t)}${pav(t)}
       <div class="pk-body"><div class="pk-title">${esc(t.title)}</div>${meta.length ? `<div class="pk-meta">${meta.join('')}</div>` : ''}</div></article>`;
@@ -112,6 +133,7 @@
   function dayBody(list) {
     const loose = list.filter((t) => t.date === day && unscheduled(t)).sort(byOrder);
     const slots = list.filter((t) => t.date === day && !unscheduled(t)).sort((a, b) => toMin(a.time) - toMin(b.time) || dur(b) - dur(a));
+    layoutHours(slots.map((t) => [toMin(t.time), toMin(t.time) + dur(t)]));
     const tracks = [];
     const placed = slots.map((t) => {
       const s = toMin(t.time), e = s + dur(t);
@@ -128,8 +150,8 @@
       // ستونِ ساعت سمتِ راست (۴۶px)، بلوک‌ها کنارش
       const pos = n <= 3 ? `inset-inline-start:calc(46px + (100% - 46px) / ${n} * ${k});width:calc((100% - 46px) / ${n} - 3px)`
         : `inset-inline-start:${46 + k * 16}px;width:calc(100% - 46px - ${(n - 1) * 16}px);z-index:${2 + k}`;
-      return `<div class="pk-blk${t.status === 'doing' ? ' is-doing' : ''}${h < 44 ? ' is-short' : ''}" data-id="${t.id}" draggable="true" style="top:${yAt(s) + 1}px;height:${h}px;${pos};--pc:${pc(t)}">
-        <b>${esc(t.title)}</b><small>${fa(clock(s))} تا ${fa(clock(Math.min(1440, s + dur(t))))} · ${est(dur(t))}</small><i class="pk-rs" title="بکش تا مدت عوض شود"></i></div>`;
+      return `<div class="pk-blk${t.status === 'doing' ? ' is-doing' : ''}${h < 44 ? ' is-short' : ''}${h < 30 ? ' is-tiny' : ''}" data-id="${t.id}" draggable="true" title="${esc(t.title)}" style="top:${yAt(s) + 1}px;height:${h}px;${pos};--pc:${pc(t)}">
+        <b>${esc(t.title)}</b><small>${fa(clock(s))} تا ${fa(clock(Math.min(1440, s + dur(t))))} · ${est(dur(t))}</small><i class="pk-rs pk-rs-top" title="بکش تا شروع عوض شود"></i><i class="pk-rs" title="بکش تا مدت عوض شود"></i></div>`;
     }).join('');
     // «بدون ساعت» همیشه هست (خالی‌اش فقط هنگامِ درگ دیده می‌شود) تا بشود کار را بی‌ساعت به امروز آورد و جابه‌جا/اولویت‌بندی کرد
     return `<div class="pk-loose${loose.length ? '' : ' is-empty'}"><div class="pk-loose-h">${loose.length ? 'بدون ساعت · بکش تا ترتیب عوض شود یا روی یک ساعت بینداز' : 'این‌جا بینداز = امروز، بدون ساعت'}</div>${loose.map((t) => cardHtml(t, true)).join('')}</div>`
@@ -180,7 +202,7 @@
       const on = c.k === active ? ' on' : '';
       const head = c.k === 'day' ? dayHead(list)
         : `<header class="pk-col-h"><b>${esc(c.label)}</b><span class="pk-count">${fa(groups[c.k].length)}</span>
-           ${c.custom ? `<button type="button" class="pk-col-menu" data-col-edit="${c.custom.id}" title="ویرایشِ ستون">${icon('more')}</button>` : ''}</header>`;
+           ${c.k !== 'done' ? `<button type="button" class="pk-col-menu" data-col-edit="${c.k}" title="ویرایش / جابه‌جاییِ ستون">${icon('more')}</button>` : ''}</header>`;
       const body = c.k === 'day' ? dayBody(list)
         : `<div class="pk-list">${groups[c.k].map((t) => cardHtml(t)).join('') || '<p class="pk-empty">خالی</p>'}</div>`;
       return `<section class="pk-col pk-col-${c.custom ? 'custom' : c.k}${on}" data-col="${c.k}" style="--c:var(--${c.color})">${head}${addHtml(c.k)}${body}</section>`;
@@ -361,22 +383,32 @@
   }
 
   // ── ستونِ سفارشی (افزودن/ویرایش/حذف) ──
-  function editColumn(c) {
+  // ویرایشِ ستون (سفارشی یا ثابت): نام، رنگ، جابه‌جایی، حذف (ثابت = پنهان، قابلِ بازگرداندن)
+  function editColumn(col) {
+    const c = col && col.custom, fx = col && col.fixed ? col : null;
     const colors = data.colors || ['violet'];
-    const cur = c ? c.color : colors[(data.columns || []).length % colors.length];
-    App.openModal(`<div class="modal-h"><h3>${c ? 'ویرایشِ ستون' : 'ستونِ جدید'}</h3><button type="button" class="x" data-x>×</button></div>
-      <div class="modal-b"><label class="pk-ce-l">نام<input class="input" id="pk-ce-title" maxlength="60" value="${esc(c ? c.title : '')}" placeholder="مثلاً: منتظرِ دیگران"></label>
-      <div class="pk-ce-l">رنگ<div class="pk-swatches">${colors.map((k) => `<button type="button" data-sw="${k}" class="${k === cur ? 'on' : ''}" style="--c:var(--${k})" aria-label="${k}"></button>`).join('')}</div></div></div>
-      <div class="modal-f">${c ? '<button type="button" class="btn btn-sm pk-ce-del" id="pk-ce-del">حذفِ ستون</button>' : ''}<span style="flex:1"></span>
-      <button type="button" class="btn" data-x>انصراف</button><button type="button" class="btn btn-p" id="pk-ce-save">${c ? 'ذخیره' : 'ساختن'}</button></div>`);
+    const cur = col ? col.color : colors[(data.columns || []).length % colors.length];
+    const hidden = !col ? allCols().filter((x) => x.hidden) : [];
+    const vis = allCols().filter((x) => !x.hidden), idx = col ? vis.findIndex((x) => x.k === col.k) : -1;
+    App.openModal(`<div class="modal-h"><h3>${col ? 'ویرایشِ ستون' : 'ستونِ جدید'}</h3><button type="button" class="x" data-x>×</button></div>
+      <div class="modal-b"><label class="pk-ce-l">نام<input class="input" id="pk-ce-title" maxlength="60" value="${esc(col ? col.label : '')}" placeholder="مثلاً: منتظرِ دیگران"></label>
+      <div class="pk-ce-l">رنگ<div class="pk-swatches">${colors.map((k) => `<button type="button" data-sw="${k}" class="${k === cur ? 'on' : ''}" style="--c:var(--${k})" aria-label="${k}"></button>`).join('')}</div></div>
+      ${col ? `<div class="pk-ce-l">جای ستون<div class="pk-ce-move"><button type="button" class="btn btn-sm" data-mv="-1" ${idx <= 0 ? 'disabled' : ''}>${icon('arrow-right')} جلوتر</button><button type="button" class="btn btn-sm" data-mv="1" ${idx >= vis.length - 1 ? 'disabled' : ''}>عقب‌تر ${icon('arrow-left')}</button></div></div>` : ''}
+      ${hidden.length ? `<div class="pk-ce-l">ستون‌های حذف‌شده<div class="pk-ce-move">${hidden.map((h) => `<button type="button" class="btn btn-sm" data-restore="${h.k}">${icon('plus')} ${esc(h.label)}</button>`).join('')}</div></div>` : ''}</div>
+      <div class="modal-f">${c || (fx && !LOCKED.includes(fx.k)) ? '<button type="button" class="btn btn-sm pk-ce-del" id="pk-ce-del">حذفِ ستون</button>' : ''}<span style="flex:1"></span>
+      <button type="button" class="btn" data-x>انصراف</button><button type="button" class="btn btn-p" id="pk-ce-save">${col ? 'ذخیره' : 'ساختن'}</button></div>`);
     const m = document.getElementById('modal-root');
     let color = cur;
     const inp = m.querySelector('#pk-ce-title'); setTimeout(() => inp.focus(), 30);
     m.querySelectorAll('[data-x]').forEach((b) => (b.onclick = () => App.closeModal()));
     m.querySelectorAll('[data-sw]').forEach((b) => (b.onclick = () => { color = b.dataset.sw; m.querySelectorAll('[data-sw]').forEach((x) => x.classList.toggle('on', x === b)); }));
+    const fixedPatch = (k, o) => ({ ...data.layout, fixed: { ...(data.layout.fixed || {}), [k]: { ...((data.layout.fixed || {})[k] || {}), ...o } } });
+    m.querySelectorAll('[data-mv]').forEach((b) => (b.onclick = async () => { App.closeModal(); await moveCol(col.k, +b.dataset.mv); }));
+    m.querySelectorAll('[data-restore]').forEach((b) => (b.onclick = async () => { App.closeModal(); await saveLayout(fixedPatch(b.dataset.restore, { hidden: false })); }));
     const save = async () => {
       const title = inp.value.trim(); if (!title) { inp.focus(); return; }
       try {
+        if (fx) { App.closeModal(); await saveLayout(fixedPatch(fx.k, { title, color })); return; }
         const r = await App.fetchJSON('/personal/api/columns/', { method: c ? 'PATCH' : 'POST', body: c ? { id: c.id, title, color } : { title, color } });
         if (c) Object.assign(c, r); else { data.columns.push(r); active = r.lane; }
         App.closeModal(); render();
@@ -386,10 +418,14 @@
     inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
     const del = m.querySelector('#pk-ce-del');
     if (del) del.onclick = async () => {
-      if (!(await App.confirm(`ستونِ «${c.title}» حذف شود؟ کارهایش به «برای انجام» برمی‌گردند.`))) return;
-      try { await App.fetchJSON('/personal/api/columns/', { method: 'DELETE', body: { id: c.id } }); App.closeModal(); await load(); } catch (_) {}
+      if (!(await App.confirm(`ستونِ «${col.label}» حذف شود؟ کارهایش به «برای انجام» می‌روند.${fx ? ' (از «ستون جدید» قابلِ بازگرداندن است)' : ''}`))) return;
+      try {
+        if (fx) { App.closeModal(); await saveLayout(fixedPatch(fx.k, { hidden: true })); return; }
+        await App.fetchJSON('/personal/api/columns/', { method: 'DELETE', body: { id: c.id } }); App.closeModal(); await load();
+      } catch (_) {}
     };
   }
+
 
   // ── رویدادها ──
   const filter = $('[data-pk-project]'), search = $('[data-pk-search]');
@@ -405,7 +441,7 @@
     const el = e.target;
     const tab = el.closest('[data-tab]'); if (tab) { setActive(tab.dataset.tab); return; }
     if (el.closest('[data-col-new]')) { editColumn(null); return; }
-    const ce = el.closest('[data-col-edit]'); if (ce) { editColumn(data.columns.find((c) => c.id === +ce.dataset.colEdit)); return; }
+    const ce = el.closest('[data-col-edit]'); if (ce) { e.stopPropagation(); editColumn(allCols().find((c) => c.k === ce.dataset.colEdit)); return; }
     const st = el.closest('[data-step]'); if (st) { day = +st.dataset.step ? addDays(day, +st.dataset.step) : T(); scrolled = false; render(); return; }
     const ad = el.closest('[data-add]'); if (ad) { openAdd(ad.dataset.add); return; }
     if (el.closest('[data-add-cancel]')) { closeAdd(); return; }
@@ -511,15 +547,22 @@
   root.addEventListener('pointerdown', (e) => {
     const h = e.target.closest('.pk-rs'); if (!h) return;
     e.preventDefault(); e.stopPropagation();
-    const blk = h.parentNode, t = data.tasks.find((x) => x.id === +blk.dataset.id), y0 = e.clientY, m0 = dur(t), s = toMin(t.time), cap = Math.max(m0, maxLen(s, t.id));
-    let m = m0;
+    const blk = h.parentNode, t = data.tasks.find((x) => x.id === +blk.dataset.id), y0 = e.clientY, m0 = dur(t), s0 = toMin(t.time), end = s0 + m0;
+    const top = h.classList.contains('pk-rs-top');
+    const cap = Math.max(m0, maxLen(s0, t.id));
+    const floor = Math.max(0, ...busyOf(t.id).filter(([, b]) => b <= s0).map(([, b]) => b));   // شروعِ زودتر تا پایانِ کارِ قبلی
+    let s = s0, m = m0;
     blk.draggable = false; blk.classList.add('is-resize'); h.setPointerCapture(e.pointerId);
     h.onpointermove = (ev) => {
-      m = Math.max(SNAP, Math.min(cap, Math.round((minAt(yAt(s + m0) + ev.clientY - y0) - s) / SNAP) * SNAP));
+      if (top) {
+        s = Math.max(floor, Math.min(end - SNAP, Math.round(minAt(yAt(s0) + ev.clientY - y0) / SNAP) * SNAP));
+        m = end - s;
+        blk.style.top = yAt(s) + 1 + 'px';
+      } else m = Math.max(SNAP, Math.min(cap, Math.round((minAt(yAt(s0 + m0) + ev.clientY - y0) - s0) / SNAP) * SNAP));
       blk.style.height = span(s, m) + 'px';
-      blk.querySelector('small').textContent = `${fa(clock(s))} تا ${fa(clock(s + m))} · ${est(m)}`;
+      const sm = blk.querySelector('small'); if (sm) sm.textContent = `${fa(clock(s))} تا ${fa(clock(s + m))} · ${est(m)}`;
     };
-    h.onpointerup = () => { h.onpointermove = h.onpointerup = null; if (m !== m0) patch(t, { minutes: m }); else render(); };
+    h.onpointerup = () => { h.onpointermove = h.onpointerup = null; if (s !== s0) patch(t, { time: clock(s), minutes: m }); else if (m !== m0) patch(t, { minutes: m }); else render(); };
     h.onpointercancel = () => { h.onpointermove = h.onpointerup = null; render(); };
   });
 

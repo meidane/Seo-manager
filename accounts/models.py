@@ -16,7 +16,7 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils.text import slugify
 
-from .permissions import MEMBER, ROLE_CHOICES, ROLE_PERMS, role_perms
+from .permissions import MEMBER, ROLE_CHOICES, ROLE_PERMS, expand_legacy, role_perms
 
 
 class Organization(models.Model):
@@ -126,7 +126,7 @@ class Membership(models.Model):
             return set()
         r = Role.objects.filter(organization_id=self.organization_id, key=self.role).first()
         if r:
-            return {'*'} if r.key == 'owner' else set(r.perms or [])
+            return {'*'} if r.key == 'owner' else expand_legacy(r.perms or [])
         # fallback اگر Role هنوز seed نشده باشد
         return {'*'} if self.role == 'owner' else role_perms(self.role)
 

@@ -38,6 +38,13 @@ class PersonalColumn(models.Model):
         return f'c{self.pk}'
 
 
+class BoardLayout(models.Model):
+    """چیدمانِ ستون‌های بوردِ هر کاربر: data = {order: [کلیدِ ستون‌ها، مثلِ 'todo'/'c3'],
+    fixed: {کلیدِ ستونِ ثابت: {title?, color?, hidden?}}}. نبودنش = چیدمانِ پیش‌فرض."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='board_layout')
+    data = models.JSONField(default=dict, blank=True)
+
+
 from core.jalali import g2j
 
 

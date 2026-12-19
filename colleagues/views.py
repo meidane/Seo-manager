@@ -36,7 +36,10 @@ def _grantable_roles(org, full_access):
     همه‌ی نقش‌ها را می‌بیند؛ مدیرِ scoped (فقط زیرمجموعه‌ی خودش) نقش‌های سطح‌بالا
     (`accounts.access.is_elevated_role`) را نمی‌بیند، تا نتواند برای زیردستش نقشِ
     مدیرِ کل بسازد."""
+    from accounts.permissions import access_summary
     roles = list(org.roles.all())
+    for r in roles:
+        r.summary = access_summary(['*'] if r.key == 'owner' else (r.perms or []))
     if full_access:
         return roles
     return [r for r in roles if not is_elevated_role(org, r.key)]
@@ -186,7 +189,7 @@ class ColleagueDetailView(LoginRequiredMixin, DateRangeMixin, DetailView):
         overdue = tasks_qs.filter(status__in=[Task.TODO, Task.DOING], planned_date__lt=date.today()).count()
 
         # نرخ تحویل به‌موقع: انجام‌شده‌هایی که done_date <= planned_date
-        on_time = sum(1 for t in done_qs.only('done_date', 'planned_date') if t.done_date and t.done_date <= t.planned_date)
+        on_time = sum(1 for t in done_qs.only('done_date', 'planned_date') if t.done_date and t.planned_date and t.done_date <= t.planned_date)
 
         ctx['stats'] = {
             'planned': planned, 'done': done, 'open': open_count, 'overdue': overdue,

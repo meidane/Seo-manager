@@ -97,3 +97,34 @@ def role_perms(role: str) -> set:
 # کلیدهایی که به یکی از تب‌های «تنظیمات» راه دارند — برای گیتِ لینکِ واحدِ سایدبار/
 # دسترسیِ صفحه‌ی هاب (`accounts:settings_home`)، نه یک صفحه‌ی مشخص.
 SETTINGS_PERMS = tuple(_SETTINGS_PERMS.keys())
+
+
+# کلیدهای قدیمیِ نقش‌های ساخته‌شده قبل از granular شدن → کلیدهای امروز (تلهٔ ۲۳ِ CLAUDE.md)
+LEGACY_PERMS = {
+    'manage_projects': {'view_all_projects', 'add_project', 'edit_project', 'project_files',
+                        'project_colleagues_access', 'project_credentials', 'project_reports'},
+    'manage_colleagues': {'manage_people'},
+}
+
+
+def expand_legacy(perms) -> set:
+    out = set(perms)
+    for old, new in LEGACY_PERMS.items():
+        if old in out:
+            out |= new
+    # قدیمی: own_tasks_only محدودکننده بود؛ نبودنش یعنی تسکِ بقیه را می‌دید
+    if any(k in out for k in LEGACY_PERMS) and 'own_tasks_only' not in out:
+        out.add('view_other_tasks')
+    return out
+
+
+def access_summary(perms) -> list:
+    """خلاصهٔ ساده و قابل‌فهمِ یک نقش برای نمایش کنارِ انتخابِ نقش."""
+    p = set(PERMS) if '*' in perms else expand_legacy(perms)
+    return [
+        ('پروژه‌ها', 'همهٔ پروژه‌ها' if 'view_all_projects' in p else 'فقط پروژه‌هایی که عضوش است'),
+        ('تسک‌ها', 'تسکِ همه' if 'view_other_tasks' in p else 'فقط تسک‌های خودش'),
+        ('بازبینی', 'دارد' if 'review' in p else 'ندارد'),
+        ('حسابداری', 'دارد' if 'manage_finance' in p else 'ندارد'),
+        ('تنظیمات', 'دارد' if any(k in p for k in SETTINGS_PERMS) else 'ندارد'),
+    ]

@@ -29,7 +29,7 @@ from tasks.models import Task, TaskTypeDef
 from tasks.recurrence import numbered
 from .access import member_only
 from .api import _body, _pdate, personal_context
-from .models import CaptureReceipt, PersonalColumn
+from .models import BoardLayout, CaptureReceipt, PersonalColumn
 
 LANES = ('doing', 'todo', 'future', 'idea', 'event')
 EVENT_PREFIX = '🎂'
@@ -171,7 +171,9 @@ def board(request):
             tasks.append(c)
         done = [dict(card(t, pid), done_label=format_jalali(t.done_date, fa_digits=True) if t.done_date else '')
                 for t in numbered(_done(me, ids)) if lane(t) != 'event']
-        return JsonResponse(dict(**options(request, ctx), tasks=tasks, done=done, columns=cols, colors=PersonalColumn.COLORS))
+        lay = BoardLayout.objects.filter(user=request.user).first()
+        return JsonResponse(dict(**options(request, ctx), tasks=tasks, done=done, columns=cols, colors=PersonalColumn.COLORS,
+                                 layout=lay.data if lay else {}))
     data = _body(request)
     if not isinstance(data, dict) or type(data.get('id')) is not int:
         return error('شناسه نامعتبر است')
@@ -192,6 +194,30 @@ def board(request):
         return JsonResponse(card(numbered([t])[0], pid))
 
 
+FIXED_COLS = ('day', 'doing', 'todo', 'late', 'future', 'idea')
+UNHIDEABLE = ('day', 'todo')   # امروز و «برای انجام» (مقصدِ کارهای ستونِ پنهان) پنهان نمی‌شوند
+
+
+def _save_layout(user, raw):
+    order = [k for k in raw.get('order') or [] if isinstance(k, str) and (k in FIXED_COLS or is_custom(k))][:60]
+    fixed = {}
+    for k, v in (raw.get('fixed') or {}).items():
+        if k not in FIXED_COLS or not isinstance(v, dict):
+            continue
+        d = {}
+        if isinstance(v.get('title'), str) and 0 < len(v['title'].strip()) <= 60:
+            d['title'] = v['title'].strip()
+        if v.get('color') in PersonalColumn.COLORS:
+            d['color'] = v['color']
+        if v.get('hidden') and k not in UNHIDEABLE:
+            d['hidden'] = True
+        if d:
+            fixed[k] = d
+    data = dict(order=list(dict.fromkeys(order)), fixed=fixed)
+    BoardLayout.objects.update_or_create(user=user, defaults=dict(data=data))
+    return data
+
+
 @member_only
 @require_http_methods(['POST', 'PATCH', 'DELETE'])
 def columns(request):
@@ -202,6 +228,8 @@ def columns(request):
     if not isinstance(data, dict):
         return error('دادهٔ نامعتبر')
     mine = PersonalColumn.objects.filter(user=request.user)
+    if request.method == 'PATCH' and isinstance(data.get('layout'), dict):   # چیدمان: ترتیب + نام/رنگ/پنهانِ ستون‌های ثابت
+        return JsonResponse(_save_layout(request.user, data['layout']))
     if request.method == 'PATCH' and isinstance(data.get('order'), list):
         for i, cid in enumerate(data['order']):
             if type(cid) is int:

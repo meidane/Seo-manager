@@ -2,6 +2,8 @@
 به‌جای ایموجی در UI همیشه از همین‌ها استفاده کن: `{% icon 'name' %}` / `App.icon('name')`."""
 
 ICONS = {
+    'arrow-right': ('arrow-right', 'regular'),
+    'arrow-left': ('arrow-left', 'regular'),
     'trash': ('trash-alt', 'regular'),
     'copy': ('copy', 'regular'),
     'clipboard': ('clipboard-list', 'regular'),

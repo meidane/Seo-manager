@@ -95,8 +95,9 @@
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
               <div class="field"><label>نقش سازمانی</label>
                 <select id="acc-role">
-                  {% for r in org_roles %}<option value="{{ r.key }}" {% if r.key == access_membership.role %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+                  {% for r in org_roles %}<option value="{{ r.key }}" data-sum="{% for k,v in r.summary %}{{ k }}: {{ v }}{% if not forloop.last %} · {% endif %}{% endfor %}" {% if r.key == access_membership.role %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
                 </select>
+                <small class="role-sum" data-for="acc-role"></small>
               </div>
               <label style="display:flex;align-items:center;gap:8px;margin-top:26px;cursor:pointer"><input type="checkbox" id="acc-active" {% if access_membership.is_active %}checked{% endif %}> فعال</label>
             </div>
@@ -134,8 +135,9 @@
             <div class="field" data-grant="password" style="display:none"><label>رمز عبور</label><input type="text" id="grant-password" dir="ltr"></div>
             <div class="field"><label>نقش سازمانی</label>
               <select id="grant-role">
-                {% for r in org_roles %}<option value="{{ r.key }}" {% if r.key == 'member' %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+                {% for r in org_roles %}<option value="{{ r.key }}" data-sum="{% for k,v in r.summary %}{{ k }}: {{ v }}{% if not forloop.last %} · {% endif %}{% endfor %}" {% if r.key == 'member' %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
               </select>
+                <small class="role-sum" data-for="grant-role"></small>
             </div>
           </div>
           <button type="button" class="btn btn-p" id="grant-access-btn" style="margin-top:10px">ذخیره</button>
@@ -196,6 +198,13 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+document.querySelectorAll('.role-sum').forEach((el) => {
+  const sel = document.getElementById(el.dataset.for);
+  const up = () => { el.textContent = (sel.selectedOptions[0] || {}).dataset?.sum || ''; };
+  sel.addEventListener('change', up); up();
+});
+</script>
 <script src="{% static 'js/calendar-embed.js' %}"></script>
 <script>
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;

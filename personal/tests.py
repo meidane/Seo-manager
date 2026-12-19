@@ -103,6 +103,15 @@ class BoardTests(TestCase):
         self.assertEqual(self.client.get('/settings/task-templates/').status_code, 200)
         self.assertEqual(self.client.delete(f'/tasks/api/templates/{tid}/').status_code, 200)
 
+    def test_layout_and_legacy_perms(self):
+        r = self.client.patch('/personal/api/columns/', dict(layout=dict(order=['idea', 'todo', 'x'],
+                              fixed=dict(todo=dict(title='کارها', hidden=True), idea=dict(hidden=True, color='bad')))),
+                              content_type='application/json').json()
+        self.assertEqual(r, dict(order=['idea', 'todo'], fixed=dict(todo=dict(title='کارها'), idea=dict(hidden=True))))
+        self.assertEqual(self.client.get('/personal/api/board/').json()['layout'], r)
+        from accounts.permissions import expand_legacy
+        self.assertTrue({'view_all_projects', 'view_other_tasks'} <= expand_legacy(['manage_projects']))
+
     def test_mcp(self):
         args = dict(items=[dict(board=True, lane='future', title='x', time='10:30')])
         self.assertTrue(tasks_save(self.gate, args)['dry_run'])
