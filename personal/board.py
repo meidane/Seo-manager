@@ -6,6 +6,7 @@
 - GET  `api/board/`       → کارهای بازِ من (همهٔ پروژه‌های در دسترس)، بدونِ رویدادها + `done` (۴۰ انجام‌شدهٔ آخر).
 - PATCH `api/board/`      → جابه‌جاییِ یک کارت {id, version, date?(ISO|null), lane?, minutes?, time?}.
 - POST/PATCH/DELETE `api/columns/` → ستون‌های سفارشیِ کاربر (`PersonalColumn`؛ تسک: `personal_lane='c<id>'`).
+- POST `api/board/order/` → ترتیبِ دستیِ کارت‌های یک ستون (`personal_order`).
 - POST `api/capture/`     → ثبتِ سریع (idempotent با `key`) از نوارِ افزودنِ بورد.
 «رویداد» (تولد/یادآورِ سالانه) = `personal_lane='event'` یا عنوانی که با 🎂 شروع شود → در بورد نیست، فقط تقویم. `LANES/lane/set_lane/clock` را MCP هم می‌خواند (`mcpgate/panel/tasks.py`).
 """
@@ -80,7 +81,8 @@ def card(t, private_id=None):
         minutes=t.estimate_minutes or 0, spent=t.spent_minutes if hasattr(t, 'spent_minutes') else 0,
         deadline=t.deadline.isoformat() if t.deadline else None,
         deadline_label=format_jalali(t.deadline, fa_digits=True) if t.deadline else '',
-        late=t.deadline_passed, recurring=bool(t.recurrence_id), version=t.updated_at.isoformat())
+        late=t.deadline_passed, recurring=bool(t.recurrence_id), order=t.personal_order,
+        version=t.updated_at.isoformat())
 
 
 def context(request):
@@ -112,6 +114,9 @@ def change(t, data, move=False):
         t.planned_date = _pdate(data['date'])
         if data['date'] and not t.planned_date:
             raise ValueError('تاریخ نامعتبر است')
+    if data.get('unschedule'):   # «بدون ساعتِ» امروز: ساعتِ پیش‌فرض و بی‌مدت (فرانت: unscheduled)
+        t.planned_time, t.estimate_minutes = time(8, 0), None
+        return
     if data.get('time'):
         t.planned_time = clock(data['time'])
     if 'minutes' in data and data['minutes'] not in (None, 0):
@@ -226,6 +231,24 @@ def columns(request):
         c.color = color
     c.save()
     return JsonResponse(dict(id=c.pk, lane=c.lane, title=c.title, color=c.color))
+
+
+@member_only
+@require_http_methods(['POST'])
+def order(request):
+    """ترتیبِ دستیِ یک ستون: {ids: [...]} به همان ترتیب → personal_order = 0..n.
+    با `update()` (بدونِ دست‌زدن به updated_at) تا version ِ کارت‌ها عوض نشود و جابه‌جاییِ بعدی ۴۰۹ نگیرد."""
+    me, _, _, ids = context(request)
+    data = _body(request)
+    order_ids = data.get('ids') if isinstance(data, dict) else None
+    if not isinstance(order_ids, list) or not order_ids or len(order_ids) > 500 or any(type(i) is not int for i in order_ids):
+        return error('ترتیب نامعتبر است')
+    mine = set(_open(me, ids).filter(pk__in=order_ids).values_list('pk', flat=True))
+    with transaction.atomic():
+        for n, pk in enumerate(order_ids):
+            if pk in mine:
+                Task.objects.filter(pk=pk).update(personal_order=n)
+    return JsonResponse({'ok': True, 'n': len(mine)})
 
 
 @member_only

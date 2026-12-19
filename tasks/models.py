@@ -111,9 +111,11 @@ class Task(TimeStampedModel):
     ]
     report_month = models.PositiveSmallIntegerField('ماه گزارش', null=True, blank=True, choices=REPORT_MONTH_CHOICES, db_index=True)
     report_year = models.PositiveSmallIntegerField('سالِ گزارش', null=True, blank=True, db_index=True)
-    # ترتیبِ دستیِ ردیف در بردِ سئوِ پروژه (جابه‌جاییِ ردیف‌ها)؛ کوچک‌تر = بالاتر
     # ستونِ بوردِ شخصی: future/idea/event یا «c<id>» = ستونِ سفارشیِ کاربر (personal.PersonalColumn)
     personal_lane = models.CharField('ستون شخصی', max_length=12, null=True, blank=True)
+    # ترتیبِ دستیِ کارت در ستون‌های بوردِ شخصی (درگ)؛ null = ترتیبِ پیش‌فرض (تازه‌ها بالا)
+    personal_order = models.IntegerField('ترتیبِ بوردِ شخصی', null=True, blank=True)
+    # ترتیبِ دستیِ ردیف در بردِ سئوِ پروژه (جابه‌جاییِ ردیف‌ها)؛ کوچک‌تر = بالاتر
     board_order = models.IntegerField('ترتیبِ برد', default=0, db_index=True)
     status = models.CharField('وضعیت', max_length=12, choices=STATUS_CHOICES, default=TODO)
     done_date = models.DateField('تاریخ انجام', null=True, blank=True)

@@ -11,6 +11,7 @@ app_name = 'personal'
 
 urlpatterns = [
     path('api/board/', board.board, name='board'),
+    path('api/board/order/', board.order, name='board_order'),
     path('api/columns/', board.columns, name='board_columns'),
     path('api/capture/', board.capture, name='capture'),
     path('', views.PersonalDashboardView.as_view(), name='index'),

@@ -106,7 +106,7 @@
 
   // ── امروز (ساعت‌به‌ساعت) ──
   function dayBody(list) {
-    const loose = list.filter((t) => t.date === day && unscheduled(t));
+    const loose = list.filter((t) => t.date === day && unscheduled(t)).sort(byOrder);
     const slots = list.filter((t) => t.date === day && !unscheduled(t)).sort((a, b) => toMin(a.time) - toMin(b.time) || dur(b) - dur(a));
     const tracks = [];
     const placed = slots.map((t) => {
@@ -127,7 +127,8 @@
       return `<div class="pk-blk${t.status === 'doing' ? ' is-doing' : ''}${h < 44 ? ' is-short' : ''}" data-id="${t.id}" draggable="true" style="top:${yAt(s) + 1}px;height:${h}px;${pos};--pc:${pc(t)}">
         <b>${esc(t.title)}</b><small>${fa(clock(s))} تا ${fa(clock(Math.min(1440, s + dur(t))))} · ${hm(dur(t))}</small><i class="pk-rs" title="بکش تا مدت عوض شود"></i></div>`;
     }).join('');
-    return (loose.length ? `<div class="pk-loose"><div class="pk-loose-h">بدون ساعت · روی یک ساعت بکش</div>${loose.map((t) => cardHtml(t, true)).join('')}</div>` : '')
+    // «بدون ساعت» همیشه هست (خالی‌اش فقط هنگامِ درگ دیده می‌شود) تا بشود کار را بی‌ساعت به امروز آورد و جابه‌جا/اولویت‌بندی کرد
+    return `<div class="pk-loose${loose.length ? '' : ' is-empty'}"><div class="pk-loose-h">${loose.length ? 'بدون ساعت · بکش تا ترتیب عوض شود یا روی یک ساعت بینداز' : 'این‌جا بینداز = امروز، بدون ساعت'}</div>${loose.map((t) => cardHtml(t, true)).join('')}</div>`
       + `<div class="pk-list pk-day-scroll"><div class="pk-tl" style="height:${TOP[24]}px">${hours}${day === T() ? `<div class="pk-now" style="top:${yAt(nowMin())}px"></div>` : ''}${blocks}</div></div>`;
   }
   function dayHead(list) {
@@ -137,6 +138,8 @@
       <span class="pk-nav"><button type="button" data-step="-1" title="روزِ قبل">‹</button>${day !== T() ? '<button type="button" data-step="0">امروز</button>' : ''}<button type="button" data-step="1" title="روزِ بعد">›</button></span></header>`;
   }
 
+  // ترتیب: کارِ بی‌ترتیب (تازه) بالا با ترتیبِ پیش‌فرض (تاریخ، بعد جدیدتر)؛ بعد ترتیبِ دستیِ کاربر (درگ)
+  const byOrder = (a, b) => (a.order ?? -1) - (b.order ?? -1) || (a.date || '9999').localeCompare(b.date || '9999') || b.id - a.id;
   function render() {
     if (!data) return;
     const list = visible(), all = cols();
@@ -146,8 +149,7 @@
       if (l !== 'doing' && t.date === T()) return;
       (groups[l] || groups.todo).push(t);
     });
-    const order = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || b.id - a.id;
-    Object.entries(groups).forEach(([k, g]) => k !== 'done' && g.sort(order));
+    Object.entries(groups).forEach(([k, g]) => k !== 'done' && g.sort(byOrder));
     groups.day = list.filter((t) => t.date === day);
     groups.done = visible(data.done || []);   // سرور مرتب کرده: آخرین انجام‌شده اول
     $('[data-pk-count]').textContent = fa(list.length);
@@ -194,6 +196,7 @@
     if ('date' in fields) t.date = fields.date;
     if (fields.time) t.time = fields.time;
     if (fields.minutes) t.minutes = fields.minutes;
+    if (fields.unschedule) { t.time = '08:00'; t.minutes = 0; }
     if (fields.lane === 'doing') t.status = 'doing';
     else if (fields.lane) { t.status = 'todo'; t.lane = fields.lane; }
     render();
@@ -420,7 +423,22 @@
     e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', drag.title);
     requestAnimationFrame(() => { c.classList.add('is-drag'); root.classList.add('is-dragging'); });
   });
-  const endDrag = () => { drag = null; root.classList.remove('is-dragging'); root.querySelectorAll('.is-drag,.is-over').forEach((x) => x.classList.remove('is-drag', 'is-over')); if (ghost) { ghost.remove(); ghost = null; } };
+  // خطِ جای‌گذاری برای ترتیبِ دستی (ستون‌های عادی + «بدون ساعت»ِ امروز)
+  let line = null;
+  const dropLine = (lst, y) => {
+    if (!line) { line = document.createElement('div'); line.className = 'pk-drop-line'; }
+    const cards = [...lst.children].filter((x) => x.matches('.pk-card') && +x.dataset.id !== drag.id);
+    const before = cards.find((c) => { const r = c.getBoundingClientRect(); return r.top + r.height / 2 > y; });
+    if (before) { if (line.nextSibling !== before) lst.insertBefore(line, before); }
+    else if (line.parentNode !== lst || line.nextSibling) lst.appendChild(line);
+  };
+  const hideLine = () => { if (line) { line.remove(); } };
+  const endDrag = () => { drag = null; hideLine(); root.classList.remove('is-dragging'); root.querySelectorAll('.is-drag,.is-over').forEach((x) => x.classList.remove('is-drag', 'is-over')); if (ghost) { ghost.remove(); ghost = null; } };
+  function saveOrder(ids) {   // ترتیبِ جدیدِ یک ستون: فوراً در داده، بعد سرور (version عوض نمی‌شود)
+    ids.forEach((id, n) => { const t = data.tasks.find((x) => x.id === id); if (t) t.order = n; });
+    render();
+    chain = chain.then(() => App.fetchJSON('/personal/api/board/order/', { method: 'POST', body: { ids } }).catch(() => load()));
+  }
   root.addEventListener('dragend', endDrag);
   const slotAt = (e) => {
     const top = $('.pk-tl').getBoundingClientRect().top;
@@ -432,7 +450,9 @@
     e.preventDefault();
     root.querySelectorAll('.pk-col.is-over').forEach((x) => x !== col && x.classList.remove('is-over'));
     col.classList.add('is-over');
-    if (col.dataset.col === 'day') {
+    const lst = e.target.closest('.pk-loose') || (col.dataset.col !== 'day' && col.dataset.col !== 'done' && col.dataset.col !== 'late' && col.querySelector('.pk-list'));
+    if (lst) dropLine(lst, e.clientY); else hideLine();
+    if (col.dataset.col === 'day' && !e.target.closest('.pk-loose')) {
       const m = fitAt(slotAt(e), dur(drag), drag.id), tl = $('.pk-tl');
       if (!ghost) { ghost = document.createElement('div'); ghost.className = 'pk-ghost'; }
       if (ghost.parentNode !== tl) tl.appendChild(ghost);
@@ -446,15 +466,30 @@
     if (!drag) return;
     const col = e.target.closest('[data-col]'); if (!col) return;
     e.preventDefault();
-    const t = drag, k = col.dataset.col, m = k === 'day' ? fitAt(slotAt(e), dur(t), t.id) : 0;
+    const loose = !!e.target.closest('.pk-loose');
+    const t = drag, k = col.dataset.col, m = k === 'day' && !loose ? fitAt(slotAt(e), dur(t), t.id) : 0;
+    const lst = line && line.parentNode;
+    const ids = lst ? [...lst.children].filter((x) => x === line || (x.matches('.pk-card') && +x.dataset.id !== t.id)).map((x) => (x === line ? t.id : +x.dataset.id)) : null;
     endDrag();
+    if (loose) {   // «بدون ساعتِ» امروز: آوردن (بی‌ساعت) + ترتیب
+      if (!(t.date === day && unscheduled(t))) {
+        const f = { date: day, unschedule: true };
+        if (t.status !== 'doing' && laneOf(t) !== 'todo') f.lane = 'todo';
+        patch(t, f);
+      }
+      if (ids) saveOrder(ids);
+      return;
+    }
     if (k === 'day') {
       if (m == null) return noRoom();
       const f = { date: day, time: clock(m), minutes: dur(t) };
       if (t.status !== 'doing' && laneOf(t) !== 'todo') f.lane = 'todo';
       patch(t, f);
     } else if (k === 'done') markDone(t);
-    else dropOnLane(t, k);
+    else {
+      dropOnLane(t, k);
+      if (ids && k !== 'late') saveOrder(ids);   // «عقب‌افتاده» ترتیبِ تاریخی دارد
+    }
   });
 
   // تغییرِ مدت با کشیدنِ لبهٔ پایینِ بلوک (موس و لمس)

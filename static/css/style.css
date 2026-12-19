@@ -2632,3 +2632,21 @@ em.down{background:color-mix(in srgb,var(--bad-fg) 13%,transparent)}
 
 /* حرفِ جایگزینِ آواتار/لوگو (بی‌عکس) همیشه وسط‌چین — بعضی سلول‌ها .fb را flex/inline-flex می‌کنند و حرف راست‌چین می‌شد */
 .fb,span.avatar{justify-content:center;align-items:center;text-align:center;line-height:1}
+
+/* ═══ دورِ زیباسازیِ سراسری ═══ */
+/* سلول‌های صفر/خالیِ جدول (app.js: markZeros) کم‌رنگ — عددِ واقعی چشم را می‌گیرد */
+td.is-zero{color:var(--text-faint)!important;font-weight:400!important}
+@media(max-width:640px){
+  /* هشدارهای داشبورد: یک ردیفِ اسکرولی به‌جای چهار قرصِ وسط‌چینِ نامرتب */
+  .alerts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:flex-start;-webkit-overflow-scrolling:touch}
+  .alerts::-webkit-scrollbar{display:none}
+  .alerts > .alert{flex:none;white-space:nowrap}
+  /* نوارِ بازه داخلِ ردیفِ فلکسِ دیگر (حسابداری) هم از عرضِ صفحه بیرون نزند */
+  .range-bar{min-width:0;max-width:100%}
+  .fin-filters > *{min-width:0;max-width:100%}
+}
+/* بوردِ شخصی: ترتیبِ دستی با درگ — خطِ جای‌گذاری؛ «بدون ساعتِ» خالی فقط هنگامِ درگ */
+.pk-drop-line{height:3px;border-radius:3px;background:var(--c,var(--primary));margin:-2px 4px;flex:none;pointer-events:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--c,var(--primary)) 18%,transparent)}
+.pk-loose.is-empty{display:none}
+.pk.is-dragging .pk-loose.is-empty{display:flex;min-height:54px;align-items:center;justify-content:center;border-style:dashed}
+.pk.is-dragging .pk-loose.is-empty .pk-loose-h{margin:0}

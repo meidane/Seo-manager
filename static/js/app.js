@@ -231,6 +231,25 @@
   });
   document.addEventListener('DOMContentLoaded', () => applyTheme(currentTheme()));
 
+  // سلولِ جدولی که فقط «۰»/«—» دارد کم‌رنگ شود تا عددهای واقعی دیده شوند (جدول‌های آماری پر از صفرند).
+  // فقط سلولِ متنیِ خالص (بدونِ input/select/button)؛ ردیف‌های لودِ تنبل/اجاکسی هم با observer.
+  const ZERO = new Set(['0', '۰', '—', '-', '–', '0:00', '۰:۰۰', '0%', '۰٪']);
+  function markZeros(rootEl) {
+    if (!rootEl.querySelectorAll) return;
+    rootEl.querySelectorAll('td').forEach((td) => {
+      if (td.querySelector('input,select,button,textarea,svg,img')) return;
+      td.classList.toggle('is-zero', ZERO.has(td.textContent.trim()));
+    });
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    markZeros(document);
+    // فقط گره‌های تازه (نه کلِ صفحه) — تایمرِ ثانیه‌ای هم متن عوض می‌کند و نباید هر ثانیه کلِ جدول‌ها اسکن شوند
+    new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => {
+      if (n.nodeType !== 1) return;
+      if (n.tagName === 'TD') markZeros(n.parentNode); else if (n.tagName === 'TR' || n.querySelector('td')) markZeros(n);
+    }))).observe(document.body, { childList: true, subtree: true });
+  });
+
   /* ── دعوت‌نامه‌ها ── بنرِ سراسری + صفحه‌ی /invites/ هر دو از این دلیگیت استفاده می‌کنند ── */
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('.invite-accept, .invite-reject');

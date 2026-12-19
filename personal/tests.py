@@ -66,6 +66,22 @@ class BoardTests(TestCase):
                                 content_type='application/json')
         self.assertEqual(res.json()['status'], 'todo')
 
+    def test_order_and_unschedule(self):
+        a = Task.objects.create(title='a', project=self.private, assignee=self.me)
+        b = Task.objects.create(title='b', project=self.private, assignee=self.me)
+        foreign = Task.objects.create(title='x', project=self.private, assignee=self.other)
+        v = Task.objects.get(pk=a.pk).updated_at
+        r = self.client.post('/personal/api/board/order/', dict(ids=[b.id, a.id, foreign.id]), content_type='application/json')
+        self.assertEqual(r.json()['n'], 2)   # کارِ دیگری مرتب نمی‌شود
+        self.assertEqual([Task.objects.get(pk=i).personal_order for i in (b.id, a.id)], [0, 1])
+        self.assertIsNone(Task.objects.get(pk=foreign.pk).personal_order)
+        self.assertEqual(Task.objects.get(pk=a.pk).updated_at, v)   # version ثابت می‌ماند
+        a.estimate_minutes = 30; a.save()
+        a = Task.objects.get(pk=a.pk)
+        res = self.client.patch('/personal/api/board/', dict(id=a.id, version=a.updated_at.isoformat(),
+                                date=date.today().isoformat(), unschedule=True), content_type='application/json').json()
+        self.assertEqual((res['time'], res['minutes']), ('08:00', 0))
+
     def test_mcp(self):
         args = dict(items=[dict(board=True, lane='future', title='x', time='10:30')])
         self.assertTrue(tasks_save(self.gate, args)['dry_run'])

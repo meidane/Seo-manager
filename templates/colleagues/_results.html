@@ -11,7 +11,7 @@
             <tr onclick="location.href='{{ c.get_absolute_url }}'" {% if not c.is_active %}style="opacity:.5"{% endif %} {% if c.wt_today %}style="border-bottom:0"{% endif %}>
               <td><div class="who">
                 <span class="wt-avwrap {% if c.wt_today.online %}online{% endif %}">{% if c.avatar %}<img src="{{ c.avatar.url }}">{% else %}<span class="fb" style="background:color-mix(in srgb,{{ c.color }} 22%,transparent);color:{{ c.color }}">{{ c.initials }}</span>{% endif %}{% if c.wt_today %}<i class="wt-dot"></i>{% endif %}</span>
-                <span><b>{{ c.full_name }}</b><span>{{ c.roles_display|default:"—" }}</span></span></div></td>
+                <span><b>{{ c.full_name }}</b>{% if c.roles_display %}<span>{{ c.roles_display }}</span>{% endif %}</span></div></td>
               {% for col in columns %}<td>{% column_cell c col %}</td>{% endfor %}
               <td><div class="spark">{% for h in c.spark %}<i style="height:{{ h }}%"></i>{% endfor %}</div></td>
               <td>{% if c.access_status == 'has_access' %}<span class="tag t-ok">دسترسی دارد</span>
