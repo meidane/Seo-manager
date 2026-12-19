@@ -27,7 +27,8 @@
   const hm = (m) => fa(`${Math.floor(m / 60)}:${pad(m % 60)}`);
   // ساعتِ پیش‌فرضِ مدل ۰۸:۰۰ است؛ کارِ امروزیِ بی‌مدت با همین ساعت یعنی «هنوز ساعت ندارد»
   const unscheduled = (t) => t.time === '08:00' && !t.minutes;
-  const norm = (s) => String(s || '').toLowerCase().replace(/[‌\s_-]+/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+  const norm = (s) => String(s || '').toLowerCase().replace(/[ً-ٰٟ]/g, '').replace(/[‌\s_.\-]+/g, '')
+    .replace(/[يئى]/g, 'ی').replace(/ك/g, 'ک').replace(/[أإآ]/g, 'ا').replace(/ؤ/g, 'و').replace(/ة/g, 'ه');
   const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const fmt = (iso, o) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', Object.assign({ timeZone: 'UTC' }, o)).format(new Date(iso + 'T12:00:00Z'));
   const jalaliNum = (iso) => new Intl.DateTimeFormat('fa-IR-u-ca-persian-nu-latn', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -82,6 +83,7 @@
     const ph = k === 'day' ? `کار برای ساعتِ ${fa(clock(addAt ?? nextFree() ?? 540))}…` : 'عنوانِ کار… (Enter)';
     return `<form class="pk-addf" data-addf="${k}" autocomplete="off">
       <textarea rows="2" data-addtext placeholder="${ph}" title="‎@پروژه = پروژه · ‎1:30 یا ‎45د = مدت · هر خط یک کار">${esc(addText)}</textarea>
+      <div class="pk-addf-hint" data-addhint>${hintHtml(addText)}</div>
       <div class="pk-addf-b"><button type="submit" class="btn btn-p btn-sm">افزودن</button><button type="button" class="btn btn-sm" data-add-cancel>انصراف</button>
       <button type="button" class="pk-addf-more" data-add-more>فرم کامل</button></div></form>`;
   }
@@ -208,12 +210,44 @@
   }
 
   // ── افزودن ──
+  // @پروژه: نام یا دامنه، بی‌اعتنا به فاصله/نیم‌فاصله/ی‌ک عربی، با تحملِ یکی‌دو حرف غلط یا ناقص
+  const lev = (a, b) => {
+    const d = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      let prev = d[0]; d[0] = i;
+      for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+    }
+    return d[b.length];
+  };
+  function scoreName(key, n) {
+    if (!n || !key) return 0;
+    if (n === key) return 100;
+    if (n.startsWith(key)) return 70 + 20 * key.length / n.length;
+    if (key.length >= 3 && n.includes(key)) return 55 + 10 * key.length / n.length;
+    const tol = key.length <= 3 ? 0 : key.length <= 6 ? 1 : 2;   // غلطِ تایپی: با کلِ نام یا ابتدای هم‌طولش
+    const full = lev(key, n), pre = lev(key, n.slice(0, key.length)), dist = Math.min(full, pre);
+    return dist <= tol ? 50 - dist * 10 - (full > pre ? 3 : 0) + 10 * Math.min(key.length, n.length) / Math.max(key.length, n.length) : 0;
+  }
   function findProject(token) {
     const key = norm(token);
     if (!key) return null;
-    const ps = data.projects.filter((p) => p[2]);
-    return ps.find((p) => norm(p[1]) === key) || ps.find((p) => norm(p[1]).startsWith(key))
-      || ps.find((p) => norm(p[3]).startsWith(key)) || ps.find((p) => norm(p[1]).includes(key)) || null;
+    let best = null, top = 0;
+    for (const p of data.projects.filter((x) => x[2])) {
+      const dom = norm(String(p[3] || '').replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0].replace(/\.[a-z.]+$/, ''));
+      const sc = Math.max(scoreName(key, norm(p[1])), scoreName(key, dom) - 1);
+      if (sc > top) { top = sc; best = p; }
+    }
+    return best ? { p: best, score: top } : null;
+  }
+  function hintHtml(text) {   // پیش‌نمایشِ زندهٔ تشخیص: کاربر قبل از Enter می‌بیند چه پروژه/مدتی گرفته شد
+    const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean).map(parseLine).filter((x) => x.title || x.project || x.minutes);
+    if (!ls.length) return '<span>‎@پروژه · ‎1:30 یا ‎45د = مدت · هر خط یک کار</span>';
+    if (ls.length > 1) return `<span>${fa(ls.length)} کار</span>`;
+    const l = ls[0], bits = [];
+    bits.push(l.project ? `<b class="pk-tag pk-tag-p" style="--pc:${esc(l.project[4] || 'var(--primary)')}">${esc(l.project[1])}</b>` : '');
+    if (l.minutes) bits.push(`<b class="pk-tag">${hm(l.minutes)}</b>`);
+    if (/@/.test(text) && !l.project) bits.push('<span class="pk-hint-bad">پروژه پیدا نشد</span>');
+    return bits.join('') || '<span>بدونِ پروژه · در پروژهٔ پیش‌فرض</span>';
   }
   function parseLine(line) {
     const words = line.split(/\s+/).filter(Boolean), keep = [];
@@ -221,7 +255,15 @@
     for (let i = 0; i < words.length; i++) {
       const w = words[i], e = en(w), nx = en(words[i + 1] || '');
       let m;
-      if (!project && w.startsWith('@') && (project = findProject(w.slice(1)))) continue;
+      if (!project && w.startsWith('@')) {   // نامِ چندکلمه‌ای: تا ۴ کلمهٔ بعد را هم امتحان کن، بهترین را بردار
+        let best = null, used = 0;
+        for (let n = 1; n <= 4 && i + n - 1 < words.length; n++) {
+          if (n > 1 && (words[i + n - 1].startsWith('@') || /^[\d۰-۹]/.test(words[i + n - 1]))) break;
+          const f = findProject(words.slice(i, i + n).join(' ').slice(1));
+          if (f && (!best || f.score > best.score || (f.score === best.score && n > 1 && f.score >= 90))) { best = f; used = n; }
+        }
+        if (best) { project = best.p; i += used - 1; continue; }
+      }
       if (!minutes && (m = e.match(/^(\d{1,2}):(\d{2})$/))) { minutes = +m[1] * 60 + +m[2]; continue; }
       if (!minutes && (m = e.match(/^(\d+(?:\.\d+)?)(ساعت|h)$/))) { minutes = Math.round(+m[1] * 60); continue; }
       if (!minutes && (m = e.match(/^(\d+)(دقیقه|د|m|min)$/))) { minutes = +m[1]; continue; }
@@ -323,7 +365,7 @@
   const filter = $('[data-pk-project]'), search = $('[data-pk-search]');
   filter.onchange = render; search.oninput = render;
   root.addEventListener('submit', (e) => { const f = e.target.closest('[data-addf]'); if (f) { e.preventDefault(); submitAdd(f); } });
-  root.addEventListener('input', (e) => { if (e.target.matches('[data-addtext]')) { addText = e.target.value; e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 160) + 'px'; } });
+  root.addEventListener('input', (e) => { if (e.target.matches('[data-addtext]')) { addText = e.target.value; const h = e.target.form && e.target.form.querySelector('[data-addhint]'); if (h) h.innerHTML = hintHtml(addText); e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 160) + 'px'; } });
   root.addEventListener('keydown', (e) => {
     if (!e.target.matches('[data-addtext]')) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitAdd(e.target.form); }
