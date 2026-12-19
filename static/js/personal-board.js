@@ -25,6 +25,8 @@
   const toMin = (t) => (t ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : 480);
   const dur = (t) => t.minutes || 60;
   const hm = (m) => fa(`${Math.floor(m / 60)}:${pad(m % 60)}`);
+  // مدتِ تخمین (نه ساعتِ روز): «۴۵ د»، «۲ س»، «۱ س ۳۰ د»
+  const est = (m) => { const h = Math.floor(m / 60), r = m % 60; return fa([h ? h + ' س' : '', r ? r + ' د' : ''].filter(Boolean).join(' ')); };
   // ساعتِ پیش‌فرضِ مدل ۰۸:۰۰ است؛ کارِ امروزیِ بی‌مدت با همین ساعت یعنی «هنوز ساعت ندارد»
   const unscheduled = (t) => t.time === '08:00' && !t.minutes;
   const norm = (s) => String(s || '').toLowerCase().replace(/[ً-ٰٟ]/g, '').replace(/[‌\s_.\-]+/g, '')
@@ -71,24 +73,26 @@
   // ── کارت ──
   const check = (t) => `<button type="button" class="st-check st-${t.status}" data-id="${t.id}" data-status="${t.status}" aria-label="تکمیل"><svg class="st-chk-ic" viewBox="0 0 448 512" aria-hidden="true"><path fill="currentColor" d="M438.6 105.4c12.5 12.5 12.5 32.8 0 45.3l-256 256c-12.5 12.5-32.8 12.5-45.3 0l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0L160 338.7 393.4 105.4c12.5-12.5 32.8-12.5 45.3 0z"/></svg></button>`;
   const pc = (t) => (t.color ? `rgb(${t.color})` : 'var(--slate)');
+  // آواتارِ پروژه کنارِ تیک (لوگو یا حرفِ اول با رنگِ پروژه)؛ پروژهٔ شخصی آواتار ندارد
+  const pav = (t) => (t.project_name ? `<span class="pk-pav" style="--pc:${pc(t)}" title="${esc(t.project_name)}">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : esc(t.project_name.trim().charAt(0))}</span>` : '');
+  const starsTag = (n) => (n ? `<span class="pk-stars" title="اولویت ${fa(n)} از ۵">${icon('star-solid').repeat(n)}</span>` : '');
   function cardHtml(t, inDay = false) {   // inDay: داخلِ ستونِ «امروز» برچسبِ «امروز» زائد است
     if (t.done) return doneHtml(t);
     const meta = [];
-    if (t.project_name) meta.push(`<span class="pk-tag pk-tag-p" style="--pc:${pc(t)}">${esc(t.project_name)}</span>`);
-    if (t.date && t.date < T()) meta.push(`<span class="pk-tag pk-tag-bad">${esc(fmt(t.date, { day: 'numeric', month: 'short' }))}</span>`);
-    else if (t.date === T()) { if (!inDay) meta.push(`<span class="pk-tag">امروز${unscheduled(t) ? '' : ' ' + fa(t.time)}</span>`); }
-    else if (t.date) meta.push(`<span class="pk-tag">${esc(fmt(t.date, { day: 'numeric', month: 'short' }))}</span>`);
-    if (t.minutes) meta.push(`<span class="pk-tag">${hm(t.minutes)}</span>`);
-    if (t.late) meta.push(`<span class="pk-tag pk-tag-bad">مهلت گذشته</span>`);
-    return `<article class="pk-card" data-id="${t.id}" draggable="true">${check(t)}
+    if (t.stars) meta.push(starsTag(t.stars));
+    if (t.date && t.date < T()) meta.push(`<span class="pk-m is-bad">${icon('calendar')}${esc(fmt(t.date, { day: 'numeric', month: 'short' }))}</span>`);
+    else if (t.date === T()) { if (!inDay) meta.push(`<span class="pk-m is-today">${icon('calendar')}امروز${unscheduled(t) ? '' : ' ' + fa(t.time)}</span>`); }
+    else if (t.date) meta.push(`<span class="pk-m">${icon('calendar')}${esc(fmt(t.date, { day: 'numeric', month: 'short' }))}</span>`);
+    if (t.minutes) meta.push(`<span class="pk-m" title="تخمینِ زمان">${icon('hourglass')}${est(t.minutes)}</span>`);
+    if (t.late) meta.push(`<span class="pk-m is-bad">${icon('alarm')}مهلت گذشته</span>`);
+    return `<article class="pk-card${t.stars ? ' s' + t.stars : ''}" data-id="${t.id}" draggable="true" style="--pc:${pc(t)}">${check(t)}${pav(t)}
       <div class="pk-body"><div class="pk-title">${esc(t.title)}</div>${meta.length ? `<div class="pk-meta">${meta.join('')}</div>` : ''}</div></article>`;
   }
 
   function doneHtml(t) {   // «انجام‌شده»: خطِ نازک روی عنوان، فقط پروژه + روزِ انجام؛ درگ‌نشدنی (تیک = برگرداندن)
     const meta = [];
-    if (t.project_name) meta.push(`<span class="pk-tag pk-tag-p" style="--pc:${pc(t)}">${esc(t.project_name)}</span>`);
-    if (t.done_label) meta.push(`<span class="pk-tag">${esc(t.done_label)}</span>`);
-    return `<article class="pk-card is-done" data-id="${t.id}">${check(t)}
+    if (t.done_label) meta.push(`<span class="pk-m">${icon('check')}${esc(t.done_label)}</span>`);
+    return `<article class="pk-card is-done" data-id="${t.id}" style="--pc:${pc(t)}">${check(t)}${pav(t)}
       <div class="pk-body"><div class="pk-title">${esc(t.title)}</div>${meta.length ? `<div class="pk-meta">${meta.join('')}</div>` : ''}</div></article>`;
   }
 
@@ -125,7 +129,7 @@
       const pos = n <= 3 ? `inset-inline-start:calc(46px + (100% - 46px) / ${n} * ${k});width:calc((100% - 46px) / ${n} - 3px)`
         : `inset-inline-start:${46 + k * 16}px;width:calc(100% - 46px - ${(n - 1) * 16}px);z-index:${2 + k}`;
       return `<div class="pk-blk${t.status === 'doing' ? ' is-doing' : ''}${h < 44 ? ' is-short' : ''}" data-id="${t.id}" draggable="true" style="top:${yAt(s) + 1}px;height:${h}px;${pos};--pc:${pc(t)}">
-        <b>${esc(t.title)}</b><small>${fa(clock(s))} تا ${fa(clock(Math.min(1440, s + dur(t))))} · ${hm(dur(t))}</small><i class="pk-rs" title="بکش تا مدت عوض شود"></i></div>`;
+        <b>${esc(t.title)}</b><small>${fa(clock(s))} تا ${fa(clock(Math.min(1440, s + dur(t))))} · ${est(dur(t))}</small><i class="pk-rs" title="بکش تا مدت عوض شود"></i></div>`;
     }).join('');
     // «بدون ساعت» همیشه هست (خالی‌اش فقط هنگامِ درگ دیده می‌شود) تا بشود کار را بی‌ساعت به امروز آورد و جابه‌جا/اولویت‌بندی کرد
     return `<div class="pk-loose${loose.length ? '' : ' is-empty'}"><div class="pk-loose-h">${loose.length ? 'بدون ساعت · بکش تا ترتیب عوض شود یا روی یک ساعت بینداز' : 'این‌جا بینداز = امروز، بدون ساعت'}</div>${loose.map((t) => cardHtml(t, true)).join('')}</div>`
@@ -134,12 +138,23 @@
   function dayHead(list) {
     const total = list.filter((t) => t.date === day && !unscheduled(t)).reduce((a, t) => a + dur(t), 0);
     const name = day === T() ? 'امروز' : day === addDays(T(), 1) ? 'فردا' : fmt(day, { weekday: 'long' });
-    return `<header class="pk-col-h"><b>${esc(name)}</b><small>${esc(fmt(day, { day: 'numeric', month: 'long' }))}${total ? ' · ' + hm(total) + ' برنامه' : ''}</small>
+    return `<header class="pk-col-h"><b>${esc(name)}</b><small>${esc(fmt(day, { day: 'numeric', month: 'long' }))}${total ? ' · ' + est(total) + ' برنامه' : ''}</small>
       <span class="pk-nav"><button type="button" data-step="-1" title="روزِ قبل">‹</button>${day !== T() ? '<button type="button" data-step="0">امروز</button>' : ''}<button type="button" data-step="1" title="روزِ بعد">›</button></span></header>`;
   }
 
   // ترتیب: کارِ بی‌ترتیب (تازه) بالا با ترتیبِ پیش‌فرض (تاریخ، بعد جدیدتر)؛ بعد ترتیبِ دستیِ کاربر (درگ)
   const byOrder = (a, b) => (a.order ?? -1) - (b.order ?? -1) || (a.date || '9999').localeCompare(b.date || '9999') || b.id - a.id;
+  // «برای انجام» و «در حال انجام»: پیش‌فرض اولویت (ستارهٔ بیشتر بالا)، داخلِ هر اولویت به ترتیبِ ورود (قدیمی‌تر بالا).
+  // ترتیبِ دستی (درگ) نگه داشته می‌شود؛ کارِ بی‌ترتیب (تازه یا اولویتِ عوض‌شده) بالای اولین کارتِ کم‌اولویت‌ترش می‌نشیند.
+  function byPriority(g) {
+    const fresh = g.filter((t) => t.order == null).sort((a, b) => (b.stars || 0) - (a.stars || 0) || a.id - b.id);
+    const out = g.filter((t) => t.order != null).sort((a, b) => a.order - b.order);
+    fresh.forEach((t) => {
+      const i = out.findIndex((x) => (x.stars || 0) < (t.stars || 0) || ((x.stars || 0) === (t.stars || 0) && x.order == null && x.id > t.id));
+      out.splice(i < 0 ? out.length : i, 0, t);
+    });
+    return out;
+  }
   function render() {
     if (!data) return;
     const list = visible(), all = cols();
@@ -149,7 +164,7 @@
       if (l !== 'doing' && t.date === T()) return;
       (groups[l] || groups.todo).push(t);
     });
-    Object.entries(groups).forEach(([k, g]) => k !== 'done' && g.sort(byOrder));
+    Object.entries(groups).forEach(([k, g]) => { if (k === 'todo' || k === 'doing') groups[k] = byPriority(g); else if (k !== 'done') g.sort(byOrder); });
     groups.day = list.filter((t) => t.date === day);
     groups.done = visible(data.done || []);   // سرور مرتب کرده: آخرین انجام‌شده اول
     $('[data-pk-count]').textContent = fa(list.length);
@@ -260,7 +275,7 @@
     if (ls.length > 1) return `<span>${fa(ls.length)} کار</span>`;
     const l = ls[0], bits = [];
     bits.push(l.project ? `<b class="pk-tag pk-tag-p" style="--pc:${esc(l.project[4] || 'var(--primary)')}">${esc(l.project[1])}</b>` : '');
-    if (l.minutes) bits.push(`<b class="pk-tag">${hm(l.minutes)}</b>`);
+    if (l.minutes) bits.push(`<b class="pk-tag">${est(l.minutes)}</b>`);
     if (/@/.test(text) && !l.project) bits.push('<span class="pk-hint-bad">پروژه پیدا نشد</span>');
     return bits.join('') || '<span>بدونِ پروژه · در پروژهٔ پیش‌فرض</span>';
   }
@@ -459,7 +474,7 @@
       ghost.classList.toggle('is-bad', m == null);
       if (m == null) { ghost.textContent = 'جای خالی نیست'; return; }
       ghost.style.top = yAt(m) + 'px'; ghost.style.height = span(m, dur(drag)) + 'px';
-      ghost.textContent = `${fa(clock(m))} تا ${fa(clock(Math.min(1440, m + dur(drag))))} · ${hm(dur(drag))}`;
+      ghost.textContent = `${fa(clock(m))} تا ${fa(clock(Math.min(1440, m + dur(drag))))} · ${est(dur(drag))}`;
     } else if (ghost) { ghost.remove(); ghost = null; }
   });
   root.addEventListener('drop', (e) => {
@@ -502,7 +517,7 @@
     h.onpointermove = (ev) => {
       m = Math.max(SNAP, Math.min(cap, Math.round((minAt(yAt(s + m0) + ev.clientY - y0) - s) / SNAP) * SNAP));
       blk.style.height = span(s, m) + 'px';
-      blk.querySelector('small').textContent = `${fa(clock(s))} تا ${fa(clock(s + m))} · ${hm(m)}`;
+      blk.querySelector('small').textContent = `${fa(clock(s))} تا ${fa(clock(s + m))} · ${est(m)}`;
     };
     h.onpointerup = () => { h.onpointermove = h.onpointerup = null; if (m !== m0) patch(t, { minutes: m }); else render(); };
     h.onpointercancel = () => { h.onpointermove = h.onpointerup = null; render(); };

@@ -12,6 +12,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+from accounts.access import require_perm
 from core.jalali import parse_jalali, today_jalali
 from core.models import Holiday
 from projects.access import accessible_project_ids
@@ -155,6 +156,14 @@ def apply_fields(task: Task, data: dict, request=None):
     for f in BOOL_FIELDS:
         if f in data:
             setattr(task, f, bool(data[f]))
+    if 'stars' in data:   # ۱..۵، بقیه = بی‌اولویت؛ تغییرش ترتیبِ دستیِ بوردِ شخصی را رها می‌کند تا جای تازه‌اش را بگیرد
+        try:
+            st = int(data['stars'] or 0)
+        except (TypeError, ValueError):
+            st = 0
+        st = st if 1 <= st <= 5 else None
+        if st != task.stars:
+            task.stars, task.personal_order = st, None
     for key, attr in FK_FIELDS.items():
         if key in data:
             setattr(task, attr, data[key] or None)
@@ -300,6 +309,7 @@ def form_data(request):
         # مدیر/ناظر می‌تواند تسکِ needs_review را مستقیم «انجام‌شده» کند (نه فقط «در انتظار بازبینی»)
         # — همان چکِ سرورسایدِ کلمپ (_can_complete_directly) تا پیش‌بینیِ مودال با نتیجه یکی باشد.
         'canComplete': _can_complete_directly(request, None),
+        'manageTemplates': bool(m and m.can('manage_task_types')),
     })
 
 
@@ -529,7 +539,7 @@ def _attach_recurrence(task, rec):
 # per-occurrence می‌مانند (هر رخداد تاریخ و وضعیتِ خودش را دارد).
 _SERIES_SYNC = ['title', 'description', 'assignee_id', 'project_id', 'task_type',
                 'type_def_id', 'estimate_minutes', 'planned_time', 'custom',
-                'checklist', 'word_count', 'needs_review']
+                'checklist', 'word_count', 'needs_review', 'stars']
 
 
 def _propagate_series(task):
@@ -567,6 +577,7 @@ def task_detail(request, pk):
             'review_can_edit': _can_review_task(request, task),
             'type_def': task.type_def_id, 'custom': task.custom or {},
             'checklist': task.checklist or [],
+            'stars': task.stars,
             'recurrence': task.recurrence_id, 'report_month': task.report_month,
             'report_year': task.report_year,
             'history': _history_payload(task),
@@ -1108,3 +1119,61 @@ def task_comment_edit(request, pk):
     c.body = body
     c.save(update_fields=['body'])
     return JsonResponse(_comment_dict(c, request.user))
+
+
+# ── الگوهای تسک (`TaskTemplate`) — استفاده برای همه، نوشتن با `manage_task_types` ──
+_TPL_KEYS = ('title', 'project', 'assignee', 'type_def', 'task_type', 'estimate_minutes', 'stars',
+             'description', 'checklist', 'custom', 'needs_review', 'report_period')
+
+
+def _tpl_data(raw):
+    """فقط کلیدهای مجازِ payloadِ مودال (بدونِ تاریخ/وضعیت/تکرار) + پاکسازیِ توضیحات."""
+    from core.htmlsan import clean_html
+    raw = raw if isinstance(raw, dict) else {}
+    d = {k: raw[k] for k in _TPL_KEYS if raw.get(k) not in (None, '', [], {})}
+    if 'description' in d:
+        d['description'] = clean_html(str(d['description']))
+    if not isinstance(d.get('checklist', []), list):
+        d.pop('checklist')
+    if not isinstance(d.get('custom', {}), dict):
+        d.pop('custom')
+    return d
+
+
+def _tpl_json(t):
+    return {'id': t.id, 'name': t.name, 'data': t.data or {}}
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def templates_api(request):
+    from .models import TaskTemplate
+    if request.method == 'GET':
+        return JsonResponse({'templates': [_tpl_json(t) for t in TaskTemplate.objects.all()]})
+    require_perm(request, 'manage_task_types')
+    body = _body(request)
+    name = str(body.get('name') or '').strip()[:120]
+    if not name:
+        return JsonResponse({'detail': 'نامِ الگو لازم است'}, status=400)
+    t = TaskTemplate.objects.create(name=name, data=_tpl_data(body.get('data')), created_by=request.user)
+    return JsonResponse(_tpl_json(t), status=201)
+
+
+@login_required
+@require_http_methods(['GET', 'PATCH', 'DELETE'])
+def template_detail(request, pk):
+    from .models import TaskTemplate
+    t = get_object_or_404(TaskTemplate, pk=pk)
+    if request.method == 'GET':
+        return JsonResponse(_tpl_json(t))
+    require_perm(request, 'manage_task_types')
+    if request.method == 'DELETE':
+        t.delete()
+        return JsonResponse({'ok': True})
+    body = _body(request)
+    if 'name' in body:
+        t.name = str(body['name'] or '').strip()[:120] or t.name
+    if 'data' in body:
+        t.data = _tpl_data(body['data'])
+    t.save()
+    return JsonResponse(_tpl_json(t))

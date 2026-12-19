@@ -46,8 +46,8 @@
     let opts = '<option value="">— بدون ماه —</option>';
     if (cur && !vals.has(cur)) opts += `<option value="${cur}" selected>${(mName[t.report_month] || '') + ' ' + t.report_year}</option>`;
     opts += periods.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`).join('');
-    const hint = periods.length ? '' : ' <span style="font-size:10px;color:var(--text-faint)">— در تنظیمات ← ماه‌های گزارش تعریف کن</span>';
-    return `<select id="f-report_period">${opts}</select>${hint}`;
+    const hint = periods.length ? '' : ' title="ماهی تعریف نشده — در تنظیمات ← ماه‌های گزارش تعریف کن"';
+    return `<select id="f-report_period"${hint}>${opts}</select>`;
   }
 
   // بعد از ذخیرهٔ مودال، ردیفِ جدولِ لیستِ تسک‌ها (.tsheet) را بدونِ رفرش به‌روز/درج می‌کند.
@@ -107,7 +107,26 @@
     return `<button type="button" class="st-check st-lg st-${s}" id="f-status-check" title="${STATUS_TEXT[s] || ''}" aria-label="وضعیت: ${STATUS_TEXT[s] || ''}">${ST_CHK_SVG}</button><input type="hidden" id="f-status" value="${s}">`;
   }
 
-  function modalHtml(t) {
+  // ── اولویتِ ستاره‌ای (۱ تا ۵) — کلیک روی همان ستاره دوباره = بی‌اولویت ──
+  function starsHtml(v) {
+    v = +v || 0;
+    return `<div class="stars-in" id="f-stars" data-v="${v}" role="radiogroup" aria-label="اولویت">${[1, 2, 3, 4, 5].map((n) =>
+      `<button type="button" class="star${n <= v ? ' on' : ''}" data-n="${n}" title="اولویت ${n} از ۵">${App.icon('star-solid')}</button>`).join('')}</div>`;
+  }
+  function wireStars(box) {
+    if (!box) return;
+    const paint = (n, cls) => box.querySelectorAll('.star').forEach((b) => b.classList.toggle(cls, +b.dataset.n <= n));
+    box.addEventListener('mouseover', (e) => { const b = e.target.closest('.star'); if (b) paint(+b.dataset.n, 'hov'); });
+    box.addEventListener('mouseleave', () => paint(0, 'hov'));
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('.star'); if (!b) return;
+      const n = +b.dataset.n === +box.dataset.v ? 0 : +b.dataset.n;
+      box.dataset.v = n; paint(n, 'on'); paint(0, 'hov');
+      box.dispatchEvent(new Event('input', { bubbles: true }));   // دیرتیِ مودال
+    });
+  }
+
+  function modalHtml(t, tpl) {   // tpl = {id?, name}: حالتِ ویرایشِ الگو (بدونِ تاریخ/وضعیت/تکرار)
     t = t || {};
     const isNew = !t.id;
     // اگر own_tasks_only داشت، فقط روی تسکِ خودش ویرایش/حذف مجاز است (بقیه‌ی تسک‌ها را
@@ -125,35 +144,33 @@
     const assigneeSel = t.id ? t.assignee_id : (t.assignee_id || cfg.myColleagueId || '');
     const assigneeSelect = lockAssignee
       ? `<select id="f-assignee" disabled>${opt(cfg.myColleagueId || '', 'خودم', assigneeSel)}</select>`
-      : `<select id="f-assignee" class="rich-select"><option value="">—</option>${cfg.colleagues.map(([v, l, , color, img]) => optRich(v, l, assigneeSel, color, img)).join('')}</select>`;
+      : `<select id="f-assignee" class="rich-select"><option value="">مسئول…</option>${cfg.colleagues.map(([v, l, , color, img]) => optRich(v, l, assigneeSel, color, img)).join('')}</select>`;
     // نیاز به بازبینی: پیش‌فرض از تسکِ موجود (t.needs_review)، وگرنه از تنظیمِ خودِ
     // مسئولِ فعلاً انتخاب‌شده (Colleague.needs_review) — هربار قابلِ‌تغییرِ دستی است.
     const needsReviewDefault = t.id ? !!t.needs_review : (t.needs_review != null ? !!t.needs_review : defaultNeedsReview(assigneeSel, typeSel));
     return `
-    <div class="modal-h"><h3>${t.id ? 'ویرایش تسک' : 'تسک جدید'}</h3><button class="x" onclick="App.closeModal()">×</button></div>
-    <div class="modal-b tmodal" id="tform">
+    <div class="modal-h">${tpl ? `<h3>الگو</h3><input id="f-tpl-name" class="input tpl-name" placeholder="نامِ الگو…" value="${esc(tpl.name || '')}">`
+      : `<h3>${t.id ? 'ویرایش تسک' : 'تسک جدید'}</h3>`}
+      ${!tpl && (isNew || cfg.manageTemplates) ? `<div class="tpl-menu"><button type="button" class="tpl-btn" id="t-tpl" title="الگوها">${App.icon('clone')}<span>الگو</span></button><div class="tpl-pop" id="tpl-pop" hidden></div></div>` : ''}
+      <button class="x" onclick="App.closeModal()">×</button></div>
+    <div class="modal-b tmodal${tpl ? ' is-tpl' : ''}" id="tform">
       ${reviewNotesHtml(t)}
       <div class="tmodal-col">
         <!-- عنوان (فیلدِ اصلی) + چک‌باکسِ وضعیت کنارش (سمتِ راست، هم‌ارتفاع، مربعی) -->
         <div class="field tm-title-field" data-f="title">
           <div class="tm-title-row">${statusCheckBtn(t)}<div class="tm-title-col"><label>عنوان</label><input id="f-title" class="input tm-title" value="${esc(t.title)}" placeholder="عنوان تسک…"></div></div>
         </div>
-        <div class="grid2">
-          ${field('project', 'پروژه', `<select id="f-project" class="rich-select"><option value="">— انتخاب —</option>${cfg.projects.map(([v, l, color, img, domain]) => optRich(v, l, t.project_id, color, img, domain)).join('')}</select>`)}
-          ${field('assignee', 'مسئول', assigneeSelect)}
-        </div>
-        <div class="grid2">
-          ${field('task_type', 'نوع تسک', `<select id="f-task_type">${typeOptions(typeSel)}</select>`)}
-          ${field('planned_date', `تاریخ برنامه <span id="rel-planned" class="rel-hint"></span> <button type="button" id="dl-toggle" class="dl-toggle" title="تعیینِ مهلت">${ICON.clock}</button>`, `<input id="f-planned_date" class="input jdate" dir="ltr" readonly value="${t.planned_date_fa || ''}">`)}
-        </div>
-        <!-- مهلت: فیلدِ جدا نیست — با آیکنِ ⏰ کنارِ «تاریخ برنامه» باز می‌شود (یا اگر از قبل ست بود، باز می‌ماند) -->
-        <div class="field" id="dl-field" data-f="deadline" style="display:${t.deadline_fa ? '' : 'none'}">
-          <label>مهلت <span id="rel-deadline" class="rel-hint"></span></label>
-          <input id="f-deadline" class="input jdate" dir="ltr" readonly placeholder="اختیاری" value="${t.deadline_fa || ''}">
-        </div>
-        <div class="grid2">
-          ${field('estimate_minutes', 'تخمین (H:MM)', `<input id="f-estimate_minutes" class="input" dir="ltr" placeholder="0:00" value="${t.estimate_minutes ? fmtMin(t.estimate_minutes) : ''}">`)}
-          ${field('report_month', 'ماه گزارش', reportPeriodSelect(t))}
+        <!-- ردیفِ فشردهٔ مشخصات: آیکن‌محور، بدونِ لیبل (لیبل = title روی هاور) -->
+        <div class="tm-meta">
+          <div class="tm-chip tm-chip-rs" data-f="project" title="پروژه"><select id="f-project" class="rich-select"><option value="">پروژه…</option>${cfg.projects.map(([v, l, color, img, domain]) => optRich(v, l, t.project_id, color, img, domain)).join('')}</select></div>
+          <div class="tm-chip tm-chip-rs" data-f="assignee" title="مسئول">${assigneeSelect}</div>
+          <div class="tm-chip" data-f="task_type" title="نوع تسک">${App.icon('tag')}<select id="f-task_type">${typeOptions(typeSel)}</select></div>
+          <div class="tm-chip tm-chip-date" data-f="planned_date" title="تاریخ برنامه">${App.icon('calendar')}<input id="f-planned_date" class="input jdate" dir="ltr" readonly placeholder="تاریخ" value="${t.planned_date_fa || ''}"><span id="rel-planned" class="rel-hint"></span><button type="button" id="dl-toggle" class="dl-toggle" title="تعیینِ مهلت">${App.icon('alarm')}</button></div>
+          <!-- مهلت: با آیکنِ زنگِ کنارِ تاریخ باز می‌شود (یا اگر از قبل ست بود، باز می‌ماند) -->
+          <div class="tm-chip tm-chip-date" id="dl-field" data-f="deadline" title="مهلت" style="display:${t.deadline_fa ? '' : 'none'}">${App.icon('alarm')}<input id="f-deadline" class="input jdate" dir="ltr" readonly placeholder="مهلت" value="${t.deadline_fa || ''}"><span id="rel-deadline" class="rel-hint"></span></div>
+          <div class="tm-chip tm-chip-est" data-f="estimate_minutes" title="تخمینِ زمان (ساعت:دقیقه)">${App.icon('hourglass')}<input id="f-estimate_minutes" class="input" dir="ltr" placeholder="0:00" value="${t.estimate_minutes ? fmtMin(t.estimate_minutes) : ''}"></div>
+          <div class="tm-chip" data-f="report_month" title="ماهِ گزارش">${App.icon('chart')}${reportPeriodSelect(t)}</div>
+          <div class="tm-chip tm-chip-stars" data-f="stars" title="اولویت">${starsHtml(t.stars)}</div>
         </div>
         <!-- چک‌باکسِ مخفیِ «نیاز به بازبینی» (وضعیت را کنترل می‌کند)؛ UI آن چیپِ تولبار است -->
         <input type="checkbox" id="f-needs-review" ${needsReviewDefault ? 'checked' : ''} hidden>
@@ -164,7 +181,7 @@
         <div class="topt-bar" id="topt-bar">
           <button type="button" class="topt" data-sec="description">${ICON.description} توضیحات</button>
           <button type="button" class="topt" data-sec="checklist">${ICON.checklist} چک‌لیست</button>
-          ${(isNew || !t.recurrence) ? `<button type="button" class="topt" data-sec="recur">${ICON.recur} تکرار</button>` : ''}
+          ${!tpl && (isNew || !t.recurrence) ? `<button type="button" class="topt" data-sec="recur">${ICON.recur} تکرار</button>` : ''}
           ${t.id ? `<button type="button" class="topt" data-sec="report">${ICON.report} گزارش کار</button>` : ''}
           <button type="button" class="topt topt-rev" data-rev>${ICON.review} نیاز به بازبینی</button>
           ${t.id ? `<button type="button" class="topt" data-sec="history">${ICON.history} تاریخچه <span class="topt-count">${String((t.history || []).length)}</span></button>` : ''}
@@ -173,7 +190,7 @@
           <textarea id="f-description" class="rich-editor" rows="4">${esc(t.description)}</textarea>
         </div>
         <div id="sec-checklist" class="topt-sec" style="display:none">${checklistHtml(t)}</div>
-        ${(isNew || !t.recurrence) ? `<div id="sec-recur" class="topt-sec" style="display:none">${recurPickerHtml()}</div>` : ''}
+        ${!tpl && (isNew || !t.recurrence) ? `<div id="sec-recur" class="topt-sec" style="display:none">${recurPickerHtml()}</div>` : ''}
         ${t.id ? `<div id="sec-report" class="topt-sec" style="display:none">
           <div class="report-sec">
             <textarea id="f-report" class="rich-editor" rows="3"></textarea>
@@ -190,10 +207,11 @@
       </div>
     </div>
     <div class="modal-f">
-      ${canEditThis ? '<button class="btn btn-p" id="t-save">ذخیره</button>' : ''}
-      ${canEditThis && !t.id ? '<button class="btn" id="t-save-next">ذخیره و ایجاد بعدی</button>' : ''}
+      ${tpl ? '<button class="btn btn-p" id="t-tpl-save">ذخیرهٔ الگو</button>' : ''}
+      ${!tpl && canEditThis ? '<button class="btn btn-p" id="t-save">ذخیره</button>' : ''}
+      ${!tpl && canEditThis && !t.id ? '<button class="btn" id="t-save-next">ذخیره و ایجاد بعدی</button>' : ''}
       <button class="btn" onclick="App.closeModal()">انصراف</button>
-      ${canDeleteThis ? '<button class="btn" id="t-del" style="margin-inline-start:auto;color:var(--danger)">حذف</button>' : ''}
+      ${!tpl && canDeleteThis ? '<button class="btn" id="t-del" style="margin-inline-start:auto;color:var(--danger)">حذف</button>' : ''}
     </div>`;
   }
 
@@ -591,6 +609,7 @@
       needs_review: document.getElementById('f-needs-review').checked,
       estimate_minutes: parseHM(g('f-estimate_minutes')), description: g('f-description'),
       checklist: readChecklist(),
+      stars: +((document.getElementById('f-stars') || {}).dataset || {}).v || 0,
     };
     // ماه گزارش: تک‌دراپ‌داونِ «سال-ماه» → به report_month + report_year تفکیک می‌شود
     const rp = g('f-report_period');
@@ -673,7 +692,86 @@
     load();
   }
 
-  async function openTask(id, prefill) {
+  // ── الگوهای تسک (TaskTemplate): اعمال در تسکِ جدید / ذخیرهٔ تسک به‌عنوانِ الگو / ویرایش در تنظیمات ──
+  const TPL_API = '/tasks/api/templates/';
+  function tplData() {   // payloadِ مودال بدونِ تاریخ/وضعیت/تکرار
+    const p = collect();
+    const d = { title: p.title, project: p.project, assignee: p.assignee, type_def: p.type_def, task_type: p.task_type,
+      estimate_minutes: p.estimate_minutes, stars: p.stars, description: p.description, checklist: p.checklist,
+      custom: p.custom, needs_review: p.needs_review };
+    if (p.report_year) d.report_period = `${p.report_year}-${p.report_month}`;
+    return d;
+  }
+  function tplPrefill(d) {   // دادهٔ الگو → prefillِ modalHtml (پروژه/مسئولِ خارج از دسترس نادیده)
+    const has = (list, v) => v && list.some((x) => String(x[0]) === String(v));
+    const pre = { title: d.title || '', estimate_minutes: d.estimate_minutes || null, stars: d.stars || 0,
+      description: d.description || '', checklist: (d.checklist || []).map((c) => ({ text: c.text, done: false })),
+      custom: d.custom || {}, needs_review: d.needs_review };
+    if (has(cfg.projects, d.project)) pre.project_id = +d.project;
+    if (has(cfg.colleagues, d.assignee)) pre.assignee_id = +d.assignee;
+    if (d.type_def && findType(d.type_def)) pre.type_def = d.type_def;
+    else if (d.task_type) pre.type = d.task_type;
+    if (d.report_period) { const [y, m] = String(d.report_period).split('-'); pre.report_year = +y; pre.report_month = +m; }
+    return pre;
+  }
+  function wireTemplateMenu(id, data) {
+    const btn = document.getElementById('t-tpl'), pop = document.getElementById('tpl-pop');
+    if (!btn) return;
+    let list = [];
+    const close = () => { pop.hidden = true; document.removeEventListener('click', outside, true); };
+    const outside = (e) => { if (!e.target.closest('.tpl-menu')) close(); };
+    btn.onclick = async () => {
+      if (!pop.hidden) { close(); return; }
+      pop.hidden = false; pop.innerHTML = '<div class="tpl-empty">…</div>';
+      document.addEventListener('click', outside, true);
+      if (!id) { try { list = (await App.fetchJSON(TPL_API)).templates; } catch (_) { list = []; } }
+      pop.innerHTML = (!id ? (list.length ? list.map((x) => `<button type="button" class="tpl-it" data-tpl="${x.id}">${App.icon('clone')}<span>${esc(x.name)}</span></button>`).join('')
+          : '<div class="tpl-empty">هنوز الگویی نیست</div>') : '')
+        + (cfg.manageTemplates ? `${!id ? '<hr>' : ''}<button type="button" class="tpl-it tpl-save">${App.icon('plus')}<span>ذخیرهٔ همین به‌عنوانِ الگو</span></button>` : '');
+    };
+    pop.onclick = async (e) => {
+      const it = e.target.closest('[data-tpl]');
+      if (it) {
+        const x = list.find((y) => String(y.id) === it.dataset.tpl); if (!x) return;
+        const cur = (document.getElementById('f-planned_date') || {}).value;
+        const pre = tplPrefill(x.data || {});
+        if (cur) pre.planned_date_fa = cur;
+        openTask(null, pre);   // همان مودال بازنویسی می‌شود (closeModal با history.back مودالِ تازه را می‌بست)
+        App.toast(`الگوی «${x.name}» اعمال شد`, 'ok');
+        return;
+      }
+      if (e.target.closest('.tpl-save')) {
+        close();
+        const name = (prompt('نامِ الگو:', (document.getElementById('f-title') || {}).value || '') || '').trim();
+        if (!name) return;
+        try { await App.fetchJSON(TPL_API, { method: 'POST', body: { name, data: tplData() } }); App.toast(`الگوی «${name}» ذخیره شد — در تنظیمات ← الگوهای تسک`, 'ok'); } catch (_) {}
+      }
+    };
+  }
+  function wireTemplateEdit(tpl) {
+    const b = document.getElementById('t-tpl-save');
+    if (b) b.onclick = async () => {
+      const name = document.getElementById('f-tpl-name').value.trim();
+      if (!name) { App.toast('نامِ الگو لازم است', 'warn'); return; }
+      const body = { name, data: tplData() };
+      try {
+        const r = tpl.id ? await App.fetchJSON(TPL_API + tpl.id + '/', { method: 'PATCH', body })
+          : await App.fetchJSON(TPL_API, { method: 'POST', body });
+        App.closeModal(); App.toast('الگو ذخیره شد', 'ok');
+        window.dispatchEvent(new CustomEvent('task-template:saved', { detail: r }));
+      } catch (_) {}
+    };
+  }
+  // ویرایشِ الگو از تنظیمات: همان مودالِ تسک در «حالتِ الگو»
+  async function openTemplate(tid) {
+    await ensureCfg();
+    let x = { name: '', data: {} };
+    if (tid) { try { x = await App.fetchJSON(TPL_API + tid + '/'); } catch (_) { return; } }
+    openTask(null, tplPrefill(x.data || {}), { id: x.id, name: x.name });
+  }
+  window.openTaskTemplate = openTemplate;
+
+  async function openTask(id, prefill, tpl) {
     await ensureCfg();
     if (!id && (!cfg.projects || !cfg.projects.length)) {
       App.toast('ابتدا یک پروژه بساز؛ تسک بدون پروژه ثبت نمی‌شود.', 'warn');
@@ -681,7 +779,10 @@
     }
     let data = prefill || {};
     if (id) { try { data = await App.fetchJSON(`/tasks/api/${id}/`); } catch (_) { return; } }
-    App.openModal(modalHtml(data));
+    App.openModal(modalHtml(data, tpl));
+    wireStars(document.getElementById('f-stars'));
+    if (tpl) wireTemplateEdit(tpl);
+    else wireTemplateMenu(id, data);
     if (window.RichSelect) RichSelect.init();  // دراپ‌داونِ غنیِ پروژه/مسئول در مودال
     if (data.status) document.getElementById('f-status').value = data.status;
     // وضعیت = چک‌باکسِ چندحالته. کلیک = تکمیل/لغو؛ سرور pending/done را تعیین می‌کند، ولی
@@ -728,7 +829,7 @@
     // برچسبِ تاریخِ نسبی کنارِ «تاریخ برنامه» (امروز/فردا/۳ روز بعد) — اولیه + با انتخابِ تاریخ
     const relInit = () => {
       const inp = document.getElementById('f-planned_date'), h = document.getElementById('rel-planned');
-      if (inp && h) h.textContent = inp.value ? '(' + (window.App && App.relDate(inp.value) || '') + ')' : '';
+      if (inp && h) h.textContent = inp.value ? (window.App && App.relDate(inp.value) || '') : '';
     };
     relInit();
     const pd = document.getElementById('f-planned_date');
@@ -737,7 +838,7 @@
     const relDeadline = () => {
       const inp = document.getElementById('f-deadline'), h = document.getElementById('rel-deadline');
       if (!inp || !h) return;
-      h.textContent = inp.value ? '(' + (window.App && App.relDate(inp.value) || '') + ')' : '';
+      h.textContent = inp.value ? (window.App && App.relDate(inp.value) || '') : '';
       const past = inp.value && window.App && /قبل|گذشت/.test(App.relDate(inp.value) || '');
       h.style.color = past ? 'var(--danger)' : '';
     };

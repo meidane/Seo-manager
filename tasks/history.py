@@ -12,7 +12,7 @@ TRACKED = {
     'personal_lane': 'ستون شخصی', 'planned_time': 'ساعت',
     'title': 'عنوان', 'status': 'وضعیت', 'project_id': 'پروژه', 'assignee_id': 'مسئول',
     'planned_date': 'تاریخ برنامه', 'done_date': 'تاریخ انجام', 'priority': 'اولویت',
-    'needs_review': 'نیاز به بازبینی', 'estimate_minutes': 'تخمین زمان (دقیقه)',
+    'stars': 'اولویت', 'needs_review': 'نیاز به بازبینی', 'estimate_minutes': 'تخمین زمان (دقیقه)',
     'type_def_id': 'نوع', 'description': 'توضیحات',
 }
 

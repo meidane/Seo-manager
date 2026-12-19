@@ -120,6 +120,8 @@ class Task(TimeStampedModel):
     status = models.CharField('وضعیت', max_length=12, choices=STATUS_CHOICES, default=TODO)
     done_date = models.DateField('تاریخ انجام', null=True, blank=True)
     priority = models.CharField('اولویت', max_length=6, choices=PRIORITY_CHOICES, default=MED)
+    # اولویتِ ستاره‌ای (۱ تا ۵؛ null = بی‌اولویت) — مودال + بوردِ شخصی (todo/doing بالاتر) — `priority`ِ قدیمی بلااستفاده است
+    stars = models.PositiveSmallIntegerField('اولویت (ستاره)', null=True, blank=True)
 
     # ── فیلدهای محتوایی (انتشار/آپدیت/رپورتاژ) ──
     word_count = models.PositiveIntegerField('تعداد کلمه', null=True, blank=True)
@@ -303,6 +305,7 @@ class Task(TimeStampedModel):
             'deadline_passed': self.deadline_passed,
             'status': self.status,
             'needs_review': self.needs_review,
+            'stars': self.stars,
             'done': self.is_done,
             'overdue': self.is_overdue,
             'project': self.project.name,
@@ -742,3 +745,30 @@ class ReportPeriod(TimeStampedModel):
 
     def __str__(self):
         return self.label
+
+
+class TaskTemplate(TimeStampedModel):
+    """الگوی تسک (سطحِ سازمان) — از مودالِ تسک «ذخیره به‌عنوانِ الگو»، در `/settings/task-templates/`
+    ویرایش/حذف، و در مودالِ تسکِ جدید با دکمهٔ «الگو» اعمال می‌شود. `data` = همان payloadِ مودال
+    (بدونِ تاریخ/وضعیت/تکرار): title, project, assignee, type_def, estimate_minutes, stars,
+    description, checklist, custom, needs_review, report_period."""
+    organization = models.ForeignKey('accounts.Organization', verbose_name='سازمان', on_delete=models.CASCADE, null=True, blank=True, related_name='+')
+    name = models.CharField('نامِ الگو', max_length=120)
+    data = models.JSONField('محتوا', default=dict, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+
+    objects = TenantManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        verbose_name = 'الگوی تسک'
+        verbose_name_plural = 'الگوهای تسک'
+        base_manager_name = 'all_objects'
+        ordering = ['name']
+
+    def save(self, *args, **kwargs):
+        stamp_org(self)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.name

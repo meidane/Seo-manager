@@ -82,6 +82,27 @@ class BoardTests(TestCase):
                                 date=date.today().isoformat(), unschedule=True), content_type='application/json').json()
         self.assertEqual((res['time'], res['minutes']), ('08:00', 0))
 
+    def test_stars_and_templates(self):
+        t = Task.objects.create(title='a', project=self.private, assignee=self.me, personal_order=3)
+        r = self.client.patch(f'/tasks/api/{t.id}/', dict(stars=4), content_type='application/json')
+        self.assertEqual(r.status_code, 200)
+        t.refresh_from_db()
+        self.assertEqual((t.stars, t.personal_order), (4, None))   # اولویتِ تازه = جای تازه
+        self.client.patch(f'/tasks/api/{t.id}/', dict(stars=9), content_type='application/json')
+        self.assertIsNone(Task.objects.get(pk=t.pk).stars)
+        self.assertEqual(self.client.get('/personal/api/board/').json()['tasks'][0]['stars'], 0)
+        r = self.client.post('/tasks/api/templates/', dict(name='x', data=dict(title='t', stars=2, planned_date='1405/01/01',
+                             description='<script>a</script><b>b</b>')), content_type='application/json')
+        self.assertEqual(r.status_code, 201)
+        d = r.json()['data']
+        self.assertNotIn('planned_date', d)
+        self.assertNotIn('script', d['description'])
+        tid = r.json()['id']
+        self.client.patch(f'/tasks/api/templates/{tid}/', dict(name='y'), content_type='application/json')
+        self.assertEqual(self.client.get('/tasks/api/templates/').json()['templates'][0]['name'], 'y')
+        self.assertEqual(self.client.get('/settings/task-templates/').status_code, 200)
+        self.assertEqual(self.client.delete(f'/tasks/api/templates/{tid}/').status_code, 200)
+
     def test_mcp(self):
         args = dict(items=[dict(board=True, lane='future', title='x', time='10:30')])
         self.assertTrue(tasks_save(self.gate, args)['dry_run'])

@@ -11,6 +11,7 @@ urlpatterns = [
     path('columns/api/save/', views.columns_save, name='columns_save'),
     path('columns/api/reset/', views.columns_reset, name='columns_reset'),
 
+    path('task-templates/', views.TaskTemplatesView.as_view(), name='task_templates'),
     path('report-months/', views.ReportMonthsView.as_view(), name='report_months'),
     path('report-months/api/add/', views.report_month_add, name='report_month_add'),
     path('report-months/api/reorder/', views.report_month_reorder, name='report_month_reorder'),

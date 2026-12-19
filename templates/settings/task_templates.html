@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load seo_extras %}
+{% block title %}الگوهای تسک{% endblock %}
+
+{% block content %}
+  {% include "settings/_nav.html" %}
+  <div class="page-h">
+    <h1>الگوهای تسک</h1>
+    <span class="range-note">در مودالِ تسکِ جدید با دکمهٔ «الگو» اعمال می‌شوند؛ از هر تسک هم «ذخیرهٔ همین به‌عنوانِ الگو»</span>
+    <button class="btn btn-p" id="tpl-new" style="margin-inline-start:auto">{% icon 'plus' %} الگوی جدید</button>
+  </div>
+
+  <section class="card glass tpl-list">
+    {% for t in templates %}
+      <div class="tpl-row" data-id="{{ t.id }}">
+        <span class="tpl-ic">{% icon 'clone' %}</span>
+        <div class="tpl-main">
+          <b>{{ t.name }}</b>
+          <div class="tpl-sub">
+            {% if t.data.title %}<span>{{ t.data.title }}</span>{% endif %}
+            {% if t.project_name %}<span>{% icon 'folder' %} {{ t.project_name }}</span>{% endif %}
+            {% if t.type_name %}<span>{% icon 'tag' %} {{ t.type_name }}</span>{% endif %}
+            {% if t.n_check %}<span>{% icon 'check-square' %} {{ t.n_check|fa_digits }}</span>{% endif %}
+            {% if t.stars %}<span class="tpl-stars">{% for _ in "12345"|make_list|slice:t.stars %}{% icon 'star-solid' %}{% endfor %}</span>{% endif %}
+          </div>
+        </div>
+        <button class="btn btn-sm" data-edit="{{ t.id }}">{% icon 'pen' %} ویرایش</button>
+        <button class="btn btn-sm tpl-del" data-del="{{ t.id }}" title="حذف">{% icon 'trash' %}</button>
+      </div>
+    {% empty %}
+      <p class="zero tpl-empty-page">هنوز الگویی نیست. «الگوی جدید» بزن، یا در مودالِ هر تسک از دکمهٔ «الگو» ← «ذخیرهٔ همین به‌عنوانِ الگو».</p>
+    {% endfor %}
+  </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  document.getElementById('tpl-new').onclick = () => window.openTaskTemplate && openTaskTemplate(null);
+  document.querySelector('.tpl-list').addEventListener('click', async (e) => {
+    const ed = e.target.closest('[data-edit]');
+    if (ed) { openTaskTemplate(+ed.dataset.edit); return; }
+    const del = e.target.closest('[data-del]');
+    if (del && await App.confirm('این الگو حذف شود؟')) {
+      try { await App.fetchJSON(`/tasks/api/templates/${del.dataset.del}/`, {method:'DELETE'}); del.closest('.tpl-row').remove(); App.toast('حذف شد','ok'); } catch(_){}
+    }
+  });
+  window.addEventListener('task-template:saved', () => setTimeout(() => location.reload(), 250));
+})();
+</script>
+{% endblock %}

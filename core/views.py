@@ -233,3 +233,30 @@ def notifications_delete(request):
     elif body.get('read'):
         qs.filter(read=True).delete()
     return JsonResponse({'ok': True, 'unread': qs.filter(read=False).count()})
+
+
+# ── الگوهای تسک `/settings/task-templates/` (ویرایش در همان مودالِ تسک، حالتِ الگو) ──
+class TaskTemplatesView(LoginRequiredMixin, TemplateView):
+    template_name = 'settings/task_templates.html'
+
+    def dispatch(self, request, *args, **kwargs):
+        require_perm(request, 'manage_task_types')
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        from projects.models import Project
+        from tasks.models import TaskTemplate, TaskTypeDef
+        ctx = super().get_context_data(**kwargs)
+        rows = list(TaskTemplate.objects.all())
+        pids = {r.data.get('project') for r in rows}
+        tids = {r.data.get('type_def') for r in rows}
+        pnames = dict(Project.objects.filter(pk__in=[p for p in pids if p]).values_list('pk', 'name'))
+        tnames = dict(TaskTypeDef.objects.filter(pk__in=[t for t in tids if t]).values_list('pk', 'name'))
+        for r in rows:
+            d = r.data or {}
+            r.project_name = pnames.get(int(d['project'])) if str(d.get('project') or '').isdigit() else ''
+            r.type_name = tnames.get(d.get('type_def'), '')
+            r.n_check = len(d.get('checklist') or [])
+            r.stars = d.get('stars') or 0
+        ctx['templates'] = rows
+        return ctx

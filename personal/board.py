@@ -75,13 +75,14 @@ def card(t, private_id=None):
     return dict(
         id=t.pk, title=getattr(t, 'display_title', t.title), status=t.status, lane=lane(t), done=done,
         project=t.project_id, project_name='' if t.project_id == private_id else t.project.name,
+        logo=t.project.logo.url if t.project_id and t.project.logo else '',
         color=_rgb(t), date=t.planned_date.isoformat() if t.planned_date else None,
         label=format_jalali(t.planned_date, fa_digits=True) if t.planned_date else '',
         time=t.planned_time.strftime('%H:%M') if hasattr(t.planned_time, 'strftime') else '',
         minutes=t.estimate_minutes or 0, spent=t.spent_minutes if hasattr(t, 'spent_minutes') else 0,
         deadline=t.deadline.isoformat() if t.deadline else None,
         deadline_label=format_jalali(t.deadline, fa_digits=True) if t.deadline else '',
-        late=t.deadline_passed, recurring=bool(t.recurrence_id), order=t.personal_order,
+        late=t.deadline_passed, recurring=bool(t.recurrence_id), order=t.personal_order, stars=t.stars or 0,
         version=t.updated_at.isoformat())
 
 

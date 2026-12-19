@@ -28,5 +28,7 @@ urlpatterns = [
     path('api/<int:pk>/kpi-self-check/', api.task_kpi_self_check, name='api_kpi_self_check'),
     path('api/<int:pk>/quality-score/', api.task_quality_score, name='api_quality_score'),
     path('api/recurrence/<int:pk>/', api.recurrence_delete, name='api_recurrence_delete'),
+    path('api/templates/', api.templates_api, name='api_templates'),
+    path('api/templates/<int:pk>/', api.template_detail, name='api_template'),
     path('api/bulk/', api.task_bulk, name='api_bulk'),
 ]
