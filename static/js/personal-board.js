@@ -35,7 +35,13 @@
     .format(new Date(iso + 'T12:00:00Z')).replace(/[^\d/]/g, '');
   const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
-  const HOUR = 64, PX = HOUR / 60, SNAP = 15;   // هر ربع = ۱۶px؛ نیم‌ساعت خطِ خودش را دارد
+  // ساعت‌های کاری (۹ تا ۲۴) بلند و خوانا، ساعت‌های کم‌کار (۰ تا ۹) فشرده — کارِ آن ساعت‌ها هم دیده می‌شود
+  const HOUR = 64, SMALL = 18, WORK_FROM = 9, SNAP = 15;
+  const HH = Array.from({ length: 24 }, (_, h) => (h < WORK_FROM ? SMALL : HOUR));
+  const TOP = HH.reduce((a, h, i) => (a.push(a[i] + h), a), [0]);   // TOP[24] = کلِ ارتفاع
+  const yAt = (m) => { m = Math.max(0, Math.min(1440, m)); const h = Math.min(23, Math.floor(m / 60)); return TOP[h] + (m - h * 60) / 60 * HH[h]; };
+  const minAt = (y) => { y = Math.max(0, Math.min(TOP[24], y)); let h = 0; while (h < 23 && TOP[h + 1] <= y) h++; return h * 60 + (y - TOP[h]) / HH[h] * 60; };
+  const span = (s, len) => Math.max(22, yAt(s + len) - yAt(s) - 3);
   const FIXED = [
     { k: 'day', label: 'امروز', color: 'primary' },
     { k: 'doing', label: 'در حال انجام', color: 'info' },
@@ -111,38 +117,26 @@
       return { t, s, e, k };
     });
     placed.forEach((p) => { p.n = Math.max(...placed.filter((q) => q.s < p.e && p.s < q.e).map((q) => q.k)) + 1; });
-    const hours = Array.from({ length: 24 }, (_, h) => `<div class="pk-hr" data-hour="${h}" style="top:${h * HOUR}px"><span>${fa(pad(h))}:۰۰</span><em>${fa(pad(h))}:۳۰</em></div>`).join('');
+    const hours = Array.from({ length: 24 }, (_, h) => `<div class="pk-hr${HH[h] < HOUR ? ' is-sm' : ''}" data-hour="${h}" style="top:${TOP[h]}px;height:${HH[h]}px"><span>${fa(pad(h))}:۰۰</span>${HH[h] < HOUR ? '' : `<em>${fa(pad(h))}:۳۰</em>`}</div>`).join('');
     const blocks = placed.map(({ t, s, k, n }) => {
-      const h = Math.max(22, dur(t) * PX - 3);
+      const h = span(s, dur(t));
       // ≤۳ کارِ هم‌زمان کنارِ هم؛ بیشتر → آبشاری (هر کدام کمی جلوتر، تا عنوان‌ها خوانا بمانند)
-      const pos = n <= 3 ? `inset-inline-start:calc((100% - 46px) / ${n} * ${k});width:calc((100% - 46px) / ${n} - 3px)`
-        : `inset-inline-start:${k * 16}px;width:calc(100% - 46px - ${(n - 1) * 16}px);z-index:${2 + k}`;
-      return `<div class="pk-blk${t.status === 'doing' ? ' is-doing' : ''}${h < 44 ? ' is-short' : ''}" data-id="${t.id}" draggable="true" style="top:${s * PX + 1}px;height:${h}px;${pos};--pc:${pc(t)}">
+      // ستونِ ساعت سمتِ راست (۴۶px)، بلوک‌ها کنارش
+      const pos = n <= 3 ? `inset-inline-start:calc(46px + (100% - 46px) / ${n} * ${k});width:calc((100% - 46px) / ${n} - 3px)`
+        : `inset-inline-start:${46 + k * 16}px;width:calc(100% - 46px - ${(n - 1) * 16}px);z-index:${2 + k}`;
+      return `<div class="pk-blk${t.status === 'doing' ? ' is-doing' : ''}${h < 44 ? ' is-short' : ''}" data-id="${t.id}" draggable="true" style="top:${yAt(s) + 1}px;height:${h}px;${pos};--pc:${pc(t)}">
         <b>${esc(t.title)}</b><small>${fa(clock(s))} تا ${fa(clock(Math.min(1440, s + dur(t))))} · ${hm(dur(t))}</small><i class="pk-rs" title="بکش تا مدت عوض شود"></i></div>`;
     }).join('');
     return (loose.length ? `<div class="pk-loose"><div class="pk-loose-h">بدون ساعت · روی یک ساعت بکش</div>${loose.map((t) => cardHtml(t, true)).join('')}</div>` : '')
-      + `<div class="pk-list pk-day-scroll"><div class="pk-tl" style="height:${24 * HOUR}px">${hours}${day === T() ? `<div class="pk-now" style="top:${nowMin() * PX}px"></div>` : ''}${blocks}</div></div>`;
+      + `<div class="pk-list pk-day-scroll"><div class="pk-tl" style="height:${TOP[24]}px">${hours}${day === T() ? `<div class="pk-now" style="top:${yAt(nowMin())}px"></div>` : ''}${blocks}</div></div>`;
   }
   function dayHead(list) {
     const total = list.filter((t) => t.date === day && !unscheduled(t)).reduce((a, t) => a + dur(t), 0);
     const name = day === T() ? 'امروز' : day === addDays(T(), 1) ? 'فردا' : fmt(day, { weekday: 'long' });
     return `<header class="pk-col-h"><b>${esc(name)}</b><small>${esc(fmt(day, { day: 'numeric', month: 'long' }))}${total ? ' · ' + hm(total) + ' برنامه' : ''}</small>
-      <span class="pk-nav">${((o) => o.length || o.unfit)(overlaps()) ? '<button type="button" data-pack title="کارهای هم‌پوشان را پشتِ سرِ هم بچین">رفعِ هم‌پوشانی</button>' : ''}<button type="button" data-step="-1" title="روزِ قبل">‹</button>${day !== T() ? '<button type="button" data-step="0">امروز</button>' : ''}<button type="button" data-step="1" title="روزِ بعد">›</button></span></header>`;
+      <span class="pk-nav"><button type="button" data-step="-1" title="روزِ قبل">‹</button>${day !== T() ? '<button type="button" data-step="0">امروز</button>' : ''}<button type="button" data-step="1" title="روزِ بعد">›</button></span></header>`;
   }
 
-  // کارهای قدیمیِ هم‌پوشان (قبل از قانونِ بدون‌هم‌پوشانی، یا از MCP/مودال) → جابه‌جاییِ پشتِ سرِ هم
-  function overlaps() {
-    const list = data.tasks.filter((t) => t.date === day && !unscheduled(t)).sort((a, b) => toMin(a.time) - toMin(b.time) || a.id - b.id);
-    const moves = []; let end = 0;
-    moves.unfit = 0;
-    for (const t of list) {
-      const s = Math.max(toMin(t.time), end);
-      if (s !== toMin(t.time) && s + dur(t) > 1440) { moves.unfit++; continue; }   // تا آخرِ شب جا نمی‌شود → دستِ کاربر
-      if (s !== toMin(t.time)) moves.push([t, s]);
-      end = Math.max(end, s + dur(t));
-    }
-    return moves.length || moves.unfit ? moves : [];
-  }
   function render() {
     if (!data) return;
     const list = visible(), all = cols();
@@ -164,7 +158,7 @@
     const box = $('[data-pk-cols]');
     const keep = box.querySelector('.pk-day-scroll')?.scrollTop;
     const focusAdd = document.activeElement && document.activeElement.matches('[data-addtext]');
-    box.style.setProperty('--pk-n', all.length - 1);
+    box.style.setProperty('--pk-n', all.length);
     box.innerHTML = all.map((c) => {
       const on = c.k === active ? ' on' : '';
       const head = c.k === 'day' ? dayHead(list)
@@ -175,7 +169,7 @@
       return `<section class="pk-col pk-col-${c.custom ? 'custom' : c.k}${on}" data-col="${c.k}" style="--c:var(--${c.color})">${head}${addHtml(c.k)}${body}</section>`;
     }).join('') + `<button type="button" class="pk-col-new" data-col-new>${icon('plus')} ستون جدید</button>`;
     const sc = box.querySelector('.pk-day-scroll');
-    if (sc) sc.scrollTop = keep != null && scrolled ? keep : Math.max(0, ((day === T() ? Math.floor(nowMin() / 60) : 9) - 1) * HOUR);
+    if (sc) sc.scrollTop = keep != null && scrolled ? keep : Math.max(0, yAt(Math.max(WORK_FROM * 60, day === T() ? nowMin() : 0) - 60));
     scrolled = true;
     if (addCol) { const ta = box.querySelector('[data-addtext]'); if (ta && (focusAdd || !ta.dataset.seen)) { ta.dataset.seen = 1; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
   }
@@ -394,11 +388,6 @@
     const tab = el.closest('[data-tab]'); if (tab) { setActive(tab.dataset.tab); return; }
     if (el.closest('[data-col-new]')) { editColumn(null); return; }
     const ce = el.closest('[data-col-edit]'); if (ce) { editColumn(data.columns.find((c) => c.id === +ce.dataset.colEdit)); return; }
-    if (el.closest('[data-pack]')) {
-      const mv = overlaps(); mv.forEach(([t, s]) => patch(t, { time: clock(s) }));
-      if (mv.unfit) App.toast(`${fa(mv.unfit)} کار تا آخرِ شب جا نشد؛ آن‌ها را به روزِ دیگری ببرید`, 'err', 6000);
-      return;
-    }
     const st = el.closest('[data-step]'); if (st) { day = +st.dataset.step ? addDays(day, +st.dataset.step) : T(); scrolled = false; render(); return; }
     const ad = el.closest('[data-add]'); if (ad) { openAdd(ad.dataset.add); return; }
     if (el.closest('[data-add-cancel]')) { closeAdd(); return; }
@@ -419,7 +408,7 @@
     }
     const item = el.closest('.pk-card, .pk-blk'); if (item) { if (window.openTask) window.openTask(+item.dataset.id); return; }
     const hr = el.closest('.pk-hr');   // کلیک روی ساعتِ خالی = افزودن در همان ساعت (نیمهٔ پایین = :۳۰)
-    if (hr) openAdd('day', +hr.dataset.hour * 60 + (e.offsetY >= HOUR / 2 && e.target === hr ? 30 : 0));
+    if (hr) openAdd('day', +hr.dataset.hour * 60 + (HH[+hr.dataset.hour] === HOUR && e.offsetY >= HOUR / 2 && e.target === hr ? 30 : 0));
   });
 
   // ── درگ‌ودراپ ──
@@ -435,7 +424,7 @@
   root.addEventListener('dragend', endDrag);
   const slotAt = (e) => {
     const top = $('.pk-tl').getBoundingClientRect().top;
-    return Math.max(0, Math.min(1440 - SNAP, Math.floor((e.clientY - grabY - top) / PX / SNAP) * SNAP));
+    return Math.max(0, Math.min(1440 - SNAP, Math.floor(minAt(e.clientY - grabY - top) / SNAP) * SNAP));
   };
   root.addEventListener('dragover', (e) => {
     if (!drag) return;
@@ -449,7 +438,7 @@
       if (ghost.parentNode !== tl) tl.appendChild(ghost);
       ghost.classList.toggle('is-bad', m == null);
       if (m == null) { ghost.textContent = 'جای خالی نیست'; return; }
-      ghost.style.top = m * PX + 'px'; ghost.style.height = Math.max(22, dur(drag) * PX - 3) + 'px';
+      ghost.style.top = yAt(m) + 'px'; ghost.style.height = span(m, dur(drag)) + 'px';
       ghost.textContent = `${fa(clock(m))} تا ${fa(clock(Math.min(1440, m + dur(drag))))} · ${hm(dur(drag))}`;
     } else if (ghost) { ghost.remove(); ghost = null; }
   });
@@ -476,8 +465,8 @@
     let m = m0;
     blk.draggable = false; blk.classList.add('is-resize'); h.setPointerCapture(e.pointerId);
     h.onpointermove = (ev) => {
-      m = Math.max(SNAP, Math.min(cap, Math.round((m0 + (ev.clientY - y0) / PX) / SNAP) * SNAP));
-      blk.style.height = Math.max(22, m * PX - 3) + 'px';
+      m = Math.max(SNAP, Math.min(cap, Math.round((minAt(yAt(s + m0) + ev.clientY - y0) - s) / SNAP) * SNAP));
+      blk.style.height = span(s, m) + 'px';
       blk.querySelector('small').textContent = `${fa(clock(s))} تا ${fa(clock(s + m))} · ${hm(m)}`;
     };
     h.onpointerup = () => { h.onpointermove = h.onpointerup = null; if (m !== m0) patch(t, { minutes: m }); else render(); };
@@ -494,6 +483,6 @@
 
   window.addEventListener('personal:refresh', load);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !addCol) load(); });
-  setInterval(() => { const n = $('.pk-now'); if (n) n.style.top = nowMin() * PX + 'px'; }, 60000);
+  setInterval(() => { const n = $('.pk-now'); if (n) n.style.top = yAt(nowMin()) + 'px'; }, 60000);
   load();
 })();
