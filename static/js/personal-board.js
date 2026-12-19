@@ -34,7 +34,7 @@
     .format(new Date(iso + 'T12:00:00Z')).replace(/[^\d/]/g, '');
   const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
-  const HOUR = 52, PX = HOUR / 60, SNAP = 15;
+  const HOUR = 64, PX = HOUR / 60, SNAP = 15;   // هر ربع = ۱۶px؛ نیم‌ساعت خطِ خودش را دارد
   const FIXED = [
     { k: 'day', label: 'امروز', color: 'primary' },
     { k: 'doing', label: 'در حال انجام', color: 'info' },
@@ -99,14 +99,14 @@
       return { t, s, e, k };
     });
     placed.forEach((p) => { p.n = Math.max(...placed.filter((q) => q.s < p.e && p.s < q.e).map((q) => q.k)) + 1; });
-    const hours = Array.from({ length: 24 }, (_, h) => `<div class="pk-hr" data-hour="${h}" style="top:${h * HOUR}px"><span>${fa(pad(h))}:۰۰</span></div>`).join('');
+    const hours = Array.from({ length: 24 }, (_, h) => `<div class="pk-hr" data-hour="${h}" style="top:${h * HOUR}px"><span>${fa(pad(h))}:۰۰</span><em>${fa(pad(h))}:۳۰</em></div>`).join('');
     const blocks = placed.map(({ t, s, k, n }) => {
       const h = Math.max(22, dur(t) * PX - 3);
-      // ≤۲ کارِ هم‌زمان کنارِ هم؛ بیشتر → آبشاری (هر کدام کمی جلوتر، تا عنوان‌ها خوانا بمانند)
-      const pos = n <= 2 ? `inset-inline-start:calc((100% - 46px) / ${n} * ${k});width:calc((100% - 46px) / ${n} - 3px)`
+      // ≤۳ کارِ هم‌زمان کنارِ هم؛ بیشتر → آبشاری (هر کدام کمی جلوتر، تا عنوان‌ها خوانا بمانند)
+      const pos = n <= 3 ? `inset-inline-start:calc((100% - 46px) / ${n} * ${k});width:calc((100% - 46px) / ${n} - 3px)`
         : `inset-inline-start:${k * 16}px;width:calc(100% - 46px - ${(n - 1) * 16}px);z-index:${2 + k}`;
       return `<div class="pk-blk${t.status === 'doing' ? ' is-doing' : ''}${h < 44 ? ' is-short' : ''}" data-id="${t.id}" draggable="true" style="top:${s * PX + 1}px;height:${h}px;${pos};--pc:${pc(t)}">
-        <b>${esc(t.title)}</b><small>${fa(clock(s))} تا ${fa(clock(Math.min(1440, s + dur(t))))}</small><i class="pk-rs" title="بکش تا مدت عوض شود"></i></div>`;
+        <b>${esc(t.title)}</b><small>${fa(clock(s))} تا ${fa(clock(Math.min(1440, s + dur(t))))} · ${hm(dur(t))}</small><i class="pk-rs" title="بکش تا مدت عوض شود"></i></div>`;
     }).join('');
     return (loose.length ? `<div class="pk-loose"><div class="pk-loose-h">بدون ساعت · روی یک ساعت بکش</div>${loose.map(cardHtml).join('')}</div>` : '')
       + `<div class="pk-list pk-day-scroll"><div class="pk-tl" style="height:${24 * HOUR}px">${hours}${day === T() ? `<div class="pk-now" style="top:${nowMin() * PX}px"></div>` : ''}${blocks}</div></div>`;
@@ -326,7 +326,8 @@
       return;
     }
     const item = el.closest('.pk-card, .pk-blk'); if (item) { if (window.openTask) window.openTask(+item.dataset.id); return; }
-    const hr = el.closest('.pk-hr'); if (hr) openAdd('day', +hr.dataset.hour * 60);   // کلیک روی ساعتِ خالی = افزودن در همان ساعت
+    const hr = el.closest('.pk-hr');   // کلیک روی ساعتِ خالی = افزودن در همان ساعت (نیمهٔ پایین = :۳۰)
+    if (hr) openAdd('day', +hr.dataset.hour * 60 + (e.offsetY >= HOUR / 2 && e.target === hr ? 30 : 0));
   });
 
   // ── درگ‌ودراپ ──
@@ -355,7 +356,7 @@
       if (!ghost) { ghost = document.createElement('div'); ghost.className = 'pk-ghost'; }
       if (ghost.parentNode !== tl) tl.appendChild(ghost);
       ghost.style.top = m * PX + 'px'; ghost.style.height = Math.max(22, dur(drag) * PX - 3) + 'px';
-      ghost.textContent = `${fa(clock(m))} تا ${fa(clock(Math.min(1440, m + dur(drag))))}`;
+      ghost.textContent = `${fa(clock(m))} تا ${fa(clock(Math.min(1440, m + dur(drag))))} · ${hm(dur(drag))}`;
     } else if (ghost) { ghost.remove(); ghost = null; }
   });
   root.addEventListener('drop', (e) => {
@@ -381,7 +382,7 @@
     h.onpointermove = (ev) => {
       m = Math.max(SNAP, Math.min(1440 - s, Math.round((m0 + (ev.clientY - y0) / PX) / SNAP) * SNAP));
       blk.style.height = Math.max(22, m * PX - 3) + 'px';
-      blk.querySelector('small').textContent = `${fa(clock(s))} تا ${fa(clock(s + m))}`;
+      blk.querySelector('small').textContent = `${fa(clock(s))} تا ${fa(clock(s + m))} · ${hm(m)}`;
     };
     h.onpointerup = () => { h.onpointermove = h.onpointerup = null; if (m !== m0) patch(t, { minutes: m }); else render(); };
     h.onpointercancel = () => { h.onpointermove = h.onpointerup = null; render(); };
