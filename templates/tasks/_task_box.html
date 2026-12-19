@@ -1,5 +1,5 @@
 {% load seo_extras %}
-<section class="card glass" style="margin-top:14px">
+<section data-task-box="{{ title }}" class="card glass" style="margin-top:14px">
   <div class="card-h"><h3>{{ title }}</h3><span class="chip">{{ tasks|length|fa_digits }} مورد</span></div>
   {% if tasks %}
     <div class="tsheet-wrap">

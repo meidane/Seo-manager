@@ -114,13 +114,14 @@
         yearSel.value = String(year);
       }
     }
+    let undated = [];
     function renderUndated(list) {
       if (!panel) return;
       panel.hidden = !showUndated;
       const btn = root.querySelector('[data-cal-undated-toggle]');
       if (btn) btn.classList.toggle('on', showUndated);
       if (!showUndated) return;
-      list = list || [];
+      undated = list = list || [];
       if (uBadge) { uBadge.hidden = !list.length; uBadge.textContent = faNum(list.length); }
       undatedList.innerHTML = list.length ? list.map(undatedItem).join('')
         : '<div class="calx-undated-empty">تسکِ بدون تاریخی نیست</div>';
@@ -143,8 +144,18 @@
     function renderGrid() {
       if (!lastDays) return;
       const days = hideDone ? lastDays.map((c) => { const ts = c.tasks.filter((t) => !t.done); return Object.assign({}, c, { tasks: ts, people: ts.length ? c.people : [] }); }) : lastDays;
-      grid.innerHTML = days.map((c) => cellHtml(c, canCreate)).join('');
-      bindGridDnd();
+      const old = Array.from(grid.children);
+      days.forEach((c,i)=>{
+        const html=cellHtml(c,canCreate);
+        if(old[i]?._cellHtml===html)return;
+        const template=document.createElement('template');
+        template.innerHTML=html;
+        const node=template.content.firstElementChild;
+        node._cellHtml=html;
+        if(old[i])old[i].replaceWith(node);else grid.append(node);
+        bindGridDnd(node);
+      });
+      old.slice(days.length).forEach(el=>el.remove());
       const b = root.querySelector('[data-cal-hidedone]');
       if (b) b.classList.toggle('on', hideDone);
     }
@@ -199,21 +210,22 @@
     });
 
     // ── درگِ چیپِ روز / آیتمِ بدون‌تاریخ → سلولِ روز = تعیینِ تاریخ ──
-    function bindGridDnd() {
-      grid.querySelectorAll('.tk[draggable]').forEach((tk) => {
+    function bindGridDnd(node) {
+      node.querySelectorAll('.tk[draggable]').forEach((tk) => {
         tk.addEventListener('dragstart', (e) => { e.dataTransfer.setData('id', tk.dataset.id); tk.style.opacity = '.4'; });
         tk.addEventListener('dragend', () => { tk.style.opacity = ''; });
       });
-      grid.querySelectorAll('.cell[data-date]').forEach((cell) => {
+      {
+        const cell=node;
         cell.addEventListener('dragover', (e) => { e.preventDefault(); cell.classList.add('drop-hover'); });
         cell.addEventListener('dragleave', () => cell.classList.remove('drop-hover'));
         cell.addEventListener('drop', async (e) => {
           e.preventDefault(); cell.classList.remove('drop-hover');
           const id = e.dataTransfer.getData('id');
           if (!id) return;
-          try { await App.fetchJSON(`/tasks/api/${id}/`, { method: 'PATCH', body: { planned_date_iso: cell.dataset.date } }); load(); } catch (_) {}
+          try { await App.fetchJSON(`/tasks/api/${id}/`, { method: 'PATCH', body: { planned_date_iso: cell.dataset.date } }); load(); window.dispatchEvent(new Event('personal:refresh')); } catch (_) {}
         });
-      });
+      }
     }
     function bindUndatedDnd() {
       if (!undatedList) return;
@@ -244,12 +256,19 @@
         if (fixedAssignee) body.assignee = fixedAssignee; else if (af && af.value) body.assignee = af.value;
       }
       try {
-        await App.fetchJSON('/calendar/api/quick-add/', { method: 'POST', body });
-        inp.value = ''; inp.focus(); load();
+        if(inp.readOnly)return;
+        inp.readOnly=true;
+        const {task}=await App.fetchJSON('/calendar/api/quick-add/', { method: 'POST', body });
+        inp.value = ''; inp.focus();
+        window.dispatchEvent(new Event('personal:refresh'));
+        const filters=new URLSearchParams(q());
+        if (showUndated && ['assignee','project','type_def'].every(k=>!filters.get(k)||+filters.get(k)===task[k+'_id'])) {
+          renderUndated([task,...undated.filter(t=>t.id!==task.id)].slice(0,300));
+        }
       } catch (err) {
         // اگر پروژه لازم بود → مودالِ کامل با عنوانِ پرشده
         if (window.openTask) { window.openTask(null, prefillNew({ title })); inp.value = ''; }
-      }
+      } finally { inp.readOnly=false; }
     });
 
     load();
@@ -257,9 +276,14 @@
   }
 
   window.Calendar = {
-    mountAll() { document.querySelectorAll('[data-cal]').forEach((el) => { if (!el.dataset.mounted) { el.dataset.mounted = '1'; mount(el); } }); },
+    mountAll() { document.querySelectorAll('[data-cal]').forEach((el) => { if (!el.dataset.mounted && !el.closest('#pb-calendar:not([open])')) { el.dataset.mounted = '1'; mount(el); } }); },
     refreshAll() { instances.forEach((i) => i.load()); },
-    any() { return instances.length > 0; },
+    any() { return instances.length > 0 || !!document.querySelector('#my-board'); },
   };
+  document.querySelector('#pb-calendar')?.addEventListener('toggle',e=>{
+    if(!e.target.open)return;
+    if(e.target.querySelector('[data-mounted]')) window.Calendar.refreshAll();
+    else window.Calendar.mountAll();
+  });
   document.addEventListener('DOMContentLoaded', () => window.Calendar.mountAll());
 })();

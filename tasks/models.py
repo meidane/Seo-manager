@@ -288,6 +288,7 @@ class Task(TimeStampedModel):
             'title': getattr(self, 'display_title', self.title),
             'type': self.task_type,
             'type_label': self.type_label,
+            'type_def_id': self.type_def_id,
             'color': self.color_rgb,
             'project_color': self._project_color_rgb(),
             'time': self.planned_time.strftime('%H:%M') if hasattr(self.planned_time, 'strftime') else str(self.planned_time or ''),

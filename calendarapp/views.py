@@ -11,7 +11,7 @@ from django.views.generic import TemplateView
 from colleagues.models import Colleague
 from core.models import Holiday
 from core.jalali import format_jalali
-from tasks.recurrence import numbered
+from tasks.recurrence import numbered, series_members
 from projects.access import accessible_project_ids
 from projects.models import Project
 from tasks.models import Task, TaskTypeDef
@@ -92,7 +92,7 @@ def _virtual_recurrence(request, start, end):
         return out
     # Only use the latest occurrence if it is visible under the same filters as real tasks.
     latest, counts = {}, defaultdict(int)
-    for rid, pk in Task.all_objects.filter(recurrence_id__in=rules).order_by('id').values_list('recurrence_id', 'pk'):
+    for rid, pk in series_members().filter(recurrence_id__in=rules).order_by('id').values_list('recurrence_id', 'pk'):
         latest[rid] = pk
         counts[rid] += 1
     reps = dict(visible.filter(recurrence_id__in=rules).exclude(status='done').order_by('-id').values_list('recurrence_id', 'id'))

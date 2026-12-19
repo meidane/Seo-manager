@@ -1,0 +1,99 @@
+﻿<!doctype html>
+<html lang="fa" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101c33">
+<title>افزودن سریع تسک</title>
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.7 Tahoma,Arial,sans-serif;background:#101c33;color:#f5f8ff;min-height:100dvh;display:grid;align-content:center}
+main{width:min(100%,480px);margin:auto;padding:22px}
+header,section,footer{display:flex;align-items:center;gap:12px;justify-content:space-between}
+header{margin-bottom:20px}strong{font-size:20px}a{color:#98bdfd;text-decoration:none}
+button,select,input{font:inherit;color:inherit;background:#1a2a46;border:1px solid #3b506c;border-radius:12px;padding:12px;width:100%;min-width:0}
+input{font-size:17px;margin-bottom:12px}input:focus{outline:2px solid #54d3b7}input::placeholder{color:#acc0d9}
+button{background:#65dfbd;color:#082a27;font-weight:bold;margin:16px 0 8px;cursor:pointer}
+button:disabled{opacity:.55}footer{font-size:13px;color:#c9dcf5;min-height:36px}
+#retry{width:auto;white-space:nowrap;margin:0;padding:5px 10px;background:transparent;color:inherit}
+</style>
+<main>
+<header><strong>＋ ثبت سریع</strong><a href="/personal/" target="_top">بورد من ←</a></header>
+<form><input name="title" placeholder="چه کاری داری؟" autofocus required maxlength="255" autocomplete="off">
+<section><select name="project" aria-label="پروژه"><option value="">شخصی</option></select>
+<select name="lane" aria-label="ستون"><option value="todo">برای انجام</option><option value="doing">در حال انجام</option><option value="future">آینده</option><option value="idea">ایده</option></select></section>
+<button disabled>ثبت تسک</button></form>
+<footer><span role="status">در حال اتصال…</span><button id="retry">همگام‌سازی</button></footer>
+</main>
+<script>
+/* QUEUE */
+const form=document.querySelector('form'), f=form.elements, message=document.querySelector('[role=status]');
+const submit=form.querySelector('button'), retry=document.querySelector('#retry');
+let cfg, owner, saving=false, previous, syncing=false;
+const notify=()=>{if(parent!==window)parent.postMessage('personal:refresh',location.origin);};
+try{owner=localStorage.getItem('pb-owner');}catch{}
+function offline(){
+  cfg=null;
+  if(f.project.value && f.title.value.trim()){
+    message.textContent='آفلاین · پروژه انتخاب‌شده حفظ شد';
+    return;
+  }
+  f.project.replaceChildren(new Option('شخصی',''));
+  submit.disabled=!owner;
+  message.textContent=owner?'آفلاین · ذخیره روی این دستگاه':'بار اول با اینترنت وارد شوید';
+}
+async function connect(){
+  if(syncing||saving)return;
+  if(!navigator.onLine){offline();return;}
+  syncing=true;
+  try{
+    const next=await CaptureQueue.config();
+    if(owner && owner!==next.owner && f.title.value.trim()){
+      submit.disabled=true;message.textContent='حساب تغییر کرد. صفحه را دوباره باز کنید.';return;
+    }
+    const selected=f.project.value;
+    owner=next.owner;cfg=next;
+    try{localStorage.setItem('pb-owner',owner);}catch{}
+    f.project.replaceChildren(...cfg.projects.filter(p=>p[2]).map(([id,name])=>new Option(name,id)));
+    f.project.value=selected||cfg.personal||'';
+    f.project.required=true;
+    submit.disabled=false;
+    message.textContent='متصل به پنل';
+    try{
+      const n=await CaptureQueue.flush(cfg);
+      if(n){message.textContent=n+' تسک همگام شد';notify();}
+    }catch(err){message.textContent='صف ارسال باقی مانده · '+err.message;}
+  }catch(err){
+    if(!navigator.onLine || (err instanceof TypeError && owner)) offline();
+    else {cfg=null;submit.disabled=true;message.textContent='اتصال برقرار نشد. ورود به حساب را بررسی کنید.';}
+  }finally{syncing=false;}
+}
+form.onsubmit=async e=>{
+  e.preventDefault();
+  if(saving||submit.disabled||!owner||!f.title.value.trim())return;
+  saving=true;submit.disabled=true;f.title.readOnly=true;
+  const item={owner,title:f.title.value.trim(),project:f.project.value,lane:f.lane.value};
+  const signature=JSON.stringify(item);
+  if(previous?.signature!==signature) previous={signature,key:crypto.randomUUID()};
+  item.key=previous.key;
+  try{
+    try{
+      if(!cfg||!navigator.onLine)throw new TypeError();
+      await CaptureQueue.send(item,cfg);
+      message.textContent='✓ تسک ثبت شد';notify();
+    }catch(err){
+      if(!(err instanceof TypeError))throw err;
+      await CaptureQueue.add(item);
+      message.textContent='روی دستگاه ذخیره شد · در صف ارسال';
+      navigator.serviceWorker?.ready.then(reg=>reg.sync?.register('pb-send')).catch(()=>{});
+    }
+    previous=null;f.title.value='';
+  }catch(err){message.textContent=err.message||'ذخیره نشد. دوباره تلاش کنید.';}
+  finally{saving=false;submit.disabled=false;f.title.readOnly=false;f.title.focus();}
+};
+retry.onclick=connect;
+window.addEventListener('online',connect);
+window.addEventListener('offline',()=>{if(!saving)offline();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)connect();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&parent!==window)parent.postMessage('personal:close',location.origin);});
+navigator.serviceWorker?.register('/sw.js').catch(()=>{});
+connect();
+</script></html>

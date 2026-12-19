@@ -58,6 +58,24 @@ class BoardTests(TestCase):
         with self.assertRaises(ToolError):
             tasks_query(self.gate, dict(board=True))
 
+    def test_series_undo(self):
+        from mcpgate.journal import undo
+        from mcpgate.models import MCPBatch
+        from tasks.recurrence import start_series, numbered
+        rule = RecurrenceRule.objects.create(start_date=date.today(), freq='daily', skip_holidays=False, count=3)
+        t = Task.objects.create(title='x', project=self.private, assignee=self.me, task_type='other',
+                                planned_date=date.today(), recurrence=rule)
+        start_series(t)
+        args = dict(items=[dict(board=True, id=t.pk, status='done')], dry_run=False)
+        result = tasks_save(self.gate, args)
+        self.assertNotIn('errors', result, result)
+        self.assertEqual(Task.objects.filter(status='todo').count(), 1)
+        self.assertEqual(numbered(Task.objects.filter(status='todo'))[0].occurrence, 2)
+        self.assertFalse(undo(MCPBatch.objects.get(pk=result['batch']), self.user)['skipped'])
+        self.assertEqual(Task.objects.get().pk, t.pk)
+        tasks_save(self.gate, args)
+        self.assertEqual(numbered(Task.objects.with_placeholders().filter(is_placeholder=True))[0].occurrence, 3)
+
     def test_recurrence(self):
         day = date.today()
         req = RequestFactory().get('/', {'assignee': self.me.pk})

@@ -3,11 +3,18 @@
    به App (app.js) و TASK_SCHEMA (task-schema.js) وابسته است. */
 (function () {
   'use strict';
-  let cfg = null;
+  let cfg = null, cfgRequest;
   async function ensureCfg() {
-    if (!cfg) cfg = await App.fetchJSON('/tasks/api/formdata/');
+    if (!cfg) {
+      cfgRequest ||= App.fetchJSON('/tasks/api/formdata/').finally(()=>{cfgRequest=null;});
+      cfg = await cfgRequest;
+    }
     return cfg;
   }
+
+  const warm=()=>ensureCfg().catch(()=>{});
+  document.querySelector('#new-task')?.addEventListener('pointerenter',warm,{once:true});
+  if(document.querySelector('#my-board')) (window.requestIdleCallback||window.setTimeout)(warm);
 
   const opt = (v, l, sel) => `<option value="${v}"${String(v) === String(sel) ? ' selected' : ''}>${l}</option>`;
   // گزینه با رنگ/تصویر برای دراپ‌داونِ غنی (پروژه/مسئول)
@@ -785,6 +792,7 @@
         if (resp && resp.warnings && resp.warnings.length) {
           App.toast('فیلدهای الزامیِ خالی: ' + resp.warnings.join('، '), 'warn', 6000);
         }
+        window.dispatchEvent(new Event('personal:refresh'));
         if (again) { openTask(null); return; }
         App.closeModal();
         // بدونِ رفرش: ردیفِ لیستِ تسک‌ها را درجا به‌روز/درج می‌کنیم؛ اگر تقویمی روی صفحه بود
@@ -802,7 +810,7 @@
     const s = document.getElementById('t-save'); if (s) s.onclick = () => save(false);
     const n = document.getElementById('t-save-next'); if (n) n.onclick = () => save(true);
     const d = document.getElementById('t-del');
-    if (d) d.onclick = async () => { if (await App.confirm('این تسک حذف شود؟')) { await App.fetchJSON(`/tasks/api/${id}/`, { method: 'DELETE' }); App.closeModal();
+    if (d) d.onclick = async () => { if (await App.confirm('این تسک حذف شود؟')) { await App.fetchJSON(`/tasks/api/${id}/`, { method: 'DELETE' }); App.closeModal(); window.dispatchEvent(new Event('personal:refresh'));
       if (window.Calendar && Calendar.any()) Calendar.refreshAll(); else location.reload(); } };
   }
   window.openTask = openTask;
@@ -972,6 +980,7 @@
     const complete = !(cur === 'done' || cur === 'pending');
     try {
       await App.fetchJSON(`/tasks/api/${id}/status/`, { method: 'PATCH', body: { status: complete ? 'done' : 'todo' } });
+      window.dispatchEvent(new Event('personal:refresh'));
       const ok = await refreshTaskRow(id, false);   // کلِ ردیف نو می‌شود (چک‌باکس + خط‌خورده + تگ‌ها)
       if (!ok && window.Calendar && Calendar.any()) Calendar.refreshAll();
     } catch (_) {}
@@ -993,9 +1002,40 @@
       if (bar) { const n = selected().length; bar.style.display = n ? 'flex' : 'none'; const c = document.getElementById('bulk-count'); if (c) c.textContent = n; }
     }
   });
+  // Dates can move a row across boxes. Reconcile server order, gaps and counts together.
+  async function syncBulkBoxes(ids) {
+    const boxes=[...document.querySelectorAll('[data-task-box]')];
+    if(!boxes.length || window.TASKS_LAZY?.page>1) return false;
+    const res=await fetch(location.href,{cache:'no-store'});
+    if(!res.ok || res.redirected) return false;
+    const doc=new DOMParser().parseFromString(await res.text(),'text/html');
+    const fresh=[...doc.querySelectorAll('[data-task-box]')];
+    if(fresh.length!==boxes.length || boxes.some((el,i)=>el.dataset.taskBox!==fresh[i].dataset.taskBox)) return false;
+    const oldRows=new Map(boxes.flatMap(box=>[...box.querySelectorAll('tbody tr[data-id]')].map(tr=>[tr.dataset.id,tr])));
+    fresh.forEach((box,i)=>{
+      box.querySelectorAll('tbody tr[data-id]').forEach(tr=>{
+        const old=oldRows.get(tr.dataset.id);
+        if(old && !ids.includes(tr.dataset.id)) tr.replaceWith(old);
+      });
+      const current=boxes[i], body=current.querySelector('tbody'), next=box.querySelector('tbody');
+      if(body && next){
+        body.replaceChildren(...next.childNodes);
+        current.querySelector('.card-h').replaceWith(box.querySelector('.card-h'));
+        current.querySelectorAll('.check-all').forEach(el=>el.checked=false);
+      } else current.replaceChildren(...box.childNodes);
+      window.RichSelect?.init(current);
+    });
+    if(window.TASKS_LAZY){
+      const match=doc.body.textContent.match(/hasMore:\s*(true|false)/);
+      if(match) window.TASKS_LAZY.hasMore=match[1]==='true';
+    }
+    document.getElementById('bulkbar').style.display='none';
+    renderAllTimerCells();
+    return true;
+  }
   async function bulk(action, extra) {
     const ids = selected(); if (!ids.length) return;
-    try { await App.fetchJSON('/tasks/api/bulk/', { method: 'POST', body: Object.assign({ ids, action }, extra) }); App.toast('انجام شد', 'ok'); setTimeout(() => location.reload(), 300); }
+    try { await App.fetchJSON('/tasks/api/bulk/', { method: 'POST', body: Object.assign({ ids, action }, extra) }); App.toast('انجام شد', 'ok'); if(!await syncBulkBoxes(ids).catch(()=>false)) location.reload(); }
     catch (_) {}
   }
   window.TaskBulk = { shift: (d) => bulk('shift_date', { days: d, skip_holidays: true }), done: () => bulk('mark_done', {}) };

@@ -15,6 +15,11 @@ _COPY = [
 ]
 
 
+def series_members():
+    # An undone, never-activated preview is not a real occurrence.
+    return Task.all_objects.exclude(is_placeholder=True, deleted_at__isnull=False)
+
+
 def numbered(tasks):
     # Stable creation order, including deleted occurrences so later numbers never shift on soft delete.
     rows = list(tasks or [])
@@ -22,7 +27,7 @@ def numbered(tasks):
     if series:
         counts = {}
         ranks = {}
-        for rule, pk in Task.all_objects.filter(recurrence_id__in=series).order_by('id').values_list('recurrence_id', 'id'):
+        for rule, pk in series_members().filter(recurrence_id__in=series).order_by('id').values_list('recurrence_id', 'id'):
             counts[rule] = counts.get(rule, 0) + 1
             ranks[pk] = counts[rule]
         for t in rows:
@@ -49,7 +54,7 @@ def create_placeholder(src):
     rule = src.recurrence
     if not rule or not rule.active:
         return None
-    total = Task.all_objects.filter(recurrence=rule).count()
+    total = series_members().filter(recurrence=rule).count()
     if rule.count and total >= rule.count:
         return None
     nd = rule.next_date(src.planned_date)
@@ -63,16 +68,21 @@ def start_series(task):
     return create_placeholder(task)
 
 
-def advance(task):
+def advance(task, journal=None):
     """تسکِ واقعیِ done → پیش‌نمای بعدی را واقعی کن و پیش‌نمای تازه بساز."""
     rule = task.recurrence
     if not rule or task.is_placeholder or not rule.active:
         return
-    ph = (Task.all_objects.filter(recurrence=rule, is_placeholder=True)
+    ph = (series_members().filter(recurrence=rule, is_placeholder=True)
           .order_by('planned_date').first())
     if ph:
+        before = journal.snap(ph) if journal else None
         ph.is_placeholder = False
         ph.save(update_fields=['is_placeholder'])
-        create_placeholder(ph)
+        if journal:
+            journal.note_update(ph, before)
+        new = create_placeholder(ph)
     else:
-        create_placeholder(task)
+        new = create_placeholder(task)
+    if new and journal:
+        journal.note_create(new)

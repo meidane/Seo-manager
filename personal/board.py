@@ -71,6 +71,8 @@ def change(t, data):
     if 'date' in data:
         if t.recurrence_id and not data['date']:
             raise ValueError('برای تکرار، تاریخ جایگزین انتخاب کنید')
+        if data['date'] and not isinstance(data['date'], str):
+            raise ValueError('تاریخ نامعتبر است')
         t.planned_date = _pdate(data['date'])
         if data['date'] and not t.planned_date:
             raise ValueError('تاریخ نامعتبر است')

@@ -177,7 +177,11 @@ def _board_context(gate, req):
     if not _is_admin(gate.user) or not gate.user.is_active or not req.membership or not req.membership.is_active:
         raise ToolError('دسترسی فضای شخصی لازم است')
     if not hasattr(req, '_board_context'):
-        req._board_context = context(req)
+        from django.http import Http404
+        try:
+            req._board_context = context(req)
+        except Http404 as exc:
+            raise ToolError('عضویت فضای شخصی پیدا نشد') from exc
     return req._board_context
 
 
@@ -247,6 +251,8 @@ def _build(gate, req, R, item, defaults, task=None):
     new = task is None
     board_mode = it.get('board') or 'lane' in it
     if board_mode:
+        if not new and task.status not in (Task.TODO, Task.DOING):
+            raise ToolError('این تسک دیگر باز نیست')
         me, private, kind, ids = _board_context(gate, req)
         if not new and (task.assignee_id != me.pk or task.project_id not in ids or task.deleted_at or task.is_placeholder):
             raise ToolError('تسک خارج از بورد شخصی است')
@@ -360,7 +366,10 @@ def _save_one(gate, req, R, item, defaults, dry_run):
     from tasks.models import Task, TaskHistory
     existing = None
     if item.get('id'):
-        existing = Task.all_objects.select_related('type_def').filter(pk=item['id']).first()
+        source = Task.all_objects.filter(organization=gate.organization)
+        if not dry_run:
+            source = source.select_for_update(of=('self',))
+        existing = source.select_related('type_def').filter(pk=item['id']).first()
         if not existing:
             return 'error', None, f'تسکِ #{item["id"]} نیست'
     before = journal.snap(existing) if existing else None
@@ -372,6 +381,9 @@ def _save_one(gate, req, R, item, defaults, dry_run):
     if dry_run:
         return ('update' if existing else 'create'), task, ''
     task.save()
+    if existing and task.recurrence_id and not task.is_placeholder and before['status'] != 'done' and task.status == 'done':
+        from tasks.recurrence import advance
+        advance(task, journal=journal)
     if existing:
         changes = th.diff(task, hist_before)
         if journal.note_update(task, before):

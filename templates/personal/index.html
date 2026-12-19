@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% load static seo_extras %}
 
+{% block head %}<link rel="stylesheet" href="{% static 'css/personal-board.css' %}?v={% asset_v %}">{% endblock %}
 {% block content %}
 <div class="pers" data-today="{{ life.birth_iso|slice:'0:0' }}"
      data-birth="{{ life.birth_iso }}" data-death="{{ life.death_iso }}">
@@ -12,13 +13,32 @@
     </div>
   {% endif %}
 
-  {% comment %}بالای صفحه = تقویمِ مشترک (همان ماژولِ /calendar/؛ دوبار کد نزن): فیکس روی خودم
+  {% comment %}زیر بورد = تقویمِ مشترک (همان ماژولِ /calendar/؛ دوبار کد نزن): فیکس روی خودم
   (فیلترِ همکار مخفی)، پنلِ «تسک‌های بدون تاریخ» باز = اینباکس، فیلدِ افزودنِ سریع روشن
   (پیش‌فرضِ شخصی)، تسکِ سریع در پروژهٔ شخصی ساخته می‌شود.{% endcomment %}
-  <section class="card glass cal pers-cal" style="margin-top:0;margin-bottom:14px">
+  {% if me_colleague_id %}
+  <div id="my-board">
+    <div class="pb-tools"><strong>کارهای من</strong><span id="pb-total">در حال دریافت…</span>
+      <select id="pb-project" aria-label="فیلتر پروژه"></select>
+      <input id="pb-search" placeholder="جستجوی تسک…" type="search">
+      <button id="pb-refresh" title="به‌روزرسانی">↻</button>
+    </div>
+    <div class="pb-grid"></div>
+    <dialog id="pb-dialog"><form id="pb-editor"><b></b>
+      <label>ستون<select name="lane"><option value="doing">در حال انجام</option><option value="todo">برای انجام</option><option value="future">آینده</option><option value="idea">ایده</option></select></label>
+      <label>روز برنامه (شمسی)<input dir="ltr" name="date" placeholder="۱۴۰۵/۰۹/۲۸"></label><button type="button" data-plan>انتخاب روز بورد</button>
+      <label>ساعت<input type="time" name="time" required></label>
+      <label>مدت به دقیقه<input name="minutes" type="number" min="1" max="1440" required></label>
+      <button type="submit">ذخیره</button><button type="button" onclick="this.closest('dialog').close()">انصراف</button>
+    </form></dialog>
+  </div>
+  {% endif %}
+  <details id="pb-calendar"><summary class="btn btn-sm" style="margin-bottom:12px;cursor:pointer">تقویم ماهانه و کارهای بدون تاریخ</summary>
+  <section class="card glass cal pers-cal"  style="margin-top:0;margin-bottom:14px">
     {% include "calendarapp/_calendar.html" with cal_jyear=jyear cal_jmonth=jmonth cal_can_create=can_create_task cal_fixed_assignee=me_colleague_id cal_undated_default=True cal_quick_add=True cal_personal=True cal_quick_project=personal_project_id cal_quick_type=personal_type_id %}
   </section>
 
+  </details>
   {# ── هبیت ترکر (هفتهٔ جاری) ── #}
   <section class="card glass pers-box" id="habit-box">
     <div class="pers-head">
@@ -112,6 +132,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{% static 'js/personal-board.js' %}?v={% asset_v %}"></script>
 <script src="{% static 'js/personal.js' %}"></script>
 <style>
   #note-box .pn-item{border:1px solid var(--stroke-soft);border-radius:var(--r-sm);padding:10px 12px;background:var(--fill);display:flex;flex-direction:column;gap:8px}

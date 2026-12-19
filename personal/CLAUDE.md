@@ -1,10 +1,11 @@
 # personal/ — فضای شخصیِ خصوصی (فقط یوزرِ admin)
 
-داشبوردِ خصوصیِ `admin`. **بالای صفحه = تقویمِ مشترک** (همان ماژولِ `/calendar/`؛ دوبار کد
-نزن) + پایین‌تر: هبیت ترکر، اهداف، یادداشت‌ها، ثانیه‌شمارِ عمر.
+یک بورد در `static/js/personal-board.js`؛ فیلتر پروژه در مرورگر، برنامه روزانه با planned_date/time و estimate_minutes؛ تاریخ کارهای قدیمی خودکار تغییر نمی‌کند. تقویم مشترک در details و هنگام بازشدن لود می‌شود.
+MCP با اجراکننده admin و عضویت فعال: tasks_query(board=true, lane=todo|doing|future|idea)، tasks_save با board=true داخل ردیف، project=personal یا پروژه عادی، time=HH:MM، planned و estimate. ابتدا dry_run. فیلتر بورد در update_where و delete مجاز نیست.
+PWA: /personal/quick/، Alt+Q، اولین بار آنلاین؛ صف IndexedDB با شناسه حساب/سازمان/همکار و رسید سرور. روی دستگاه مشترک دادهٔ ارسال‌نشده در مرورگر می‌ماند.
 
-## بالای صفحه = تقویمِ مشترک (این تغییر — «کلِ بالای شخصی = تقویم»)
-`templates/personal/index.html` فقط پارشالِ `calendarapp/_calendar.html` را include می‌کند
+## تقویم ماهانه
+`templates/personal/index.html` پارشالِ `calendarapp/_calendar.html` را include می‌کند
 با `cal_fixed_assignee=<id همکارِ خودم>`، `cal_undated_default=True`، `cal_quick_add=True`،
 `cal_personal=True`. یعنی:
 - تقویم فیکس روی خودِ کاربر است (فیلترِ همکار مخفی).
