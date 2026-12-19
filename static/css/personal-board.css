@@ -5,7 +5,7 @@
 #my-board button:hover{color:#438cf5}
 #my-board :is(input,select){background:var(--pb-tile);border:1px solid var(--pb-line);padding:6px;border-radius:8px}
 #my-board option{color:#20304a;background:white}
-.pb-tools,.pb-grid header,.pb-grid nav,.pb-grid form,.pb-grid form div,.pb-grid article div,.pb-grid footer{display:flex;align-items:center;gap:6px}
+.pb-tools,.pb-grid header,.pb-grid nav,.pb-grid form,.pb-grid form div,.pb-grid article div{display:flex;align-items:center;gap:6px}
 .pb-tools{flex-wrap:wrap;margin:0 0 12px;gap:10px}
 .pb-tools strong{font-size:18px}
 #pb-total{color:var(--text-dim);margin-left:auto}
@@ -24,7 +24,7 @@
 .pb-grid form div{width:100%;position:relative}
 #my-board .pb-grid form div input{width:100%;padding-left:30px}
 #my-board .pb-grid form div button{position:absolute;left:2px;color:var(--accent);font-size:17px}
-.pb-grid nav,.pb-grid footer{justify-content:space-between;font-size:11px;color:var(--text-dim)}
+.pb-grid nav{justify-content:space-between;font-size:11px;color:var(--text-dim)}
 .pb-grid nav{height:30px}
 .pb-list{height:clamp(390px,56vh,720px);overflow:auto;scrollbar-width:thin}
 .pb-list>p{text-align:center;color:var(--text-dim);font-size:12px;margin:32px auto}
@@ -32,8 +32,8 @@
 #my-board [data-open]{text-align:right;overflow-wrap:anywhere;line-height:1.75;flex:1}
 #my-board [data-done]{padding:0;flex:0 0 17px;height:17px;border-radius:6px;border:1px solid #8795ab80;color:transparent}
 #my-board [data-done]:hover{background:#15b499;color:white}
-.pb-grid footer{margin-top:8px;border-top:1px solid var(--pb-line);padding-top:5px}
-.pb-grid footer small{font-size:11px;max-width:60%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#my-board .pb-list>article [data-edit]{flex:none;white-space:nowrap;font-size:11px;color:var(--text-dim)}
+#my-board .pb-list>article [data-edit]:hover{color:#438cf5}
 .pb-late{color:var(--bad-fg)}
 .pb-hours{position:relative;direction:ltr}
 #my-board .pb-hours>[data-hour]{position:absolute;width:100%;text-align:left;height:72px;border-top:1px solid var(--pb-line);display:flex;align-items:start;font-size:11px;color:var(--text-dim)}

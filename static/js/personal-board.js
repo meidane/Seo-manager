@@ -10,7 +10,7 @@
   const clock = n => [Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':');
   const start = t => +t.time.slice(0,2)*60 + +t.time.slice(3);
   const formatDay = d => new Intl.DateTimeFormat('fa-IR',{weekday:'short',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(d));
-  let data, day, seq=0, names, drag, focusTask, busy=false;
+  let data, day, seq=0, drag, focusTask, busy=false;
   const list = k => $(`[data-lane="${k}"] .pb-list`);
   const get = id => data.tasks.find(t=>t.id===+id);
   const filter = $('#pb-project');
@@ -65,8 +65,7 @@
       const items=rows.filter(t=>t.lane===k);
       section.querySelector('header span').textContent=fa(items.length);
       col.innerHTML=items.map(t=>`<article data-id="${t.id}" draggable="true">
-        <div><button data-done title="اتمام" aria-label="اتمام">✓</button><button data-open>${esc(t.title)}</button></div>
-        <footer><small>${esc(names.get(t.project))}</small><button data-edit title="زمان و ستون">${t.date?fa(t.label.slice(5)):'＋ زمان'}</button></footer>
+        <div><button data-done title="اتمام" aria-label="اتمام">✓</button><button data-open>${esc(t.title)}</button><button data-edit title="زمان و ستون">${t.date?fa(t.label.slice(5)):'＋ زمان'}</button></div>
         ${t.late?'<small class="pb-late">مهلت تحویل گذشته</small>':''}</article>`).join('')||'<p>تسکی نیست</p>';
     }
   }
@@ -78,7 +77,7 @@
       if(data && data.owner!==next.owner){location.reload();return;}
       const first=!data;
       if(first || day===data.today) day=next.today;
-      data=next; names=new Map(data.projects.map(([id,name])=>[id,name]));
+      data=next;
       if(first) init();
       render();
       if(first) list('day').scrollTop=7*72;
