@@ -146,10 +146,8 @@
     const hours = Array.from({ length: 24 }, (_, h) => `<div class="pk-hr${HH[h] < HOUR ? ' is-sm' : ''}" data-hour="${h}" style="top:${TOP[h]}px;height:${HH[h]}px"><span>${fa(pad(h))}:۰۰</span>${HH[h] < HOUR ? '' : `<em>${fa(pad(h))}:۳۰</em>`}</div>`).join('');
     const blocks = placed.map(({ t, s, k, n }) => {
       const h = span(s, dur(t));
-      // ≤۳ کارِ هم‌زمان کنارِ هم؛ بیشتر → آبشاری (هر کدام کمی جلوتر، تا عنوان‌ها خوانا بمانند)
       // ستونِ ساعت سمتِ راست (۴۶px)، بلوک‌ها کنارش
-      const pos = n <= 3 ? `inset-inline-start:calc(46px + (100% - 46px) / ${n} * ${k});width:calc((100% - 46px) / ${n} - 3px)`
-        : `inset-inline-start:${46 + k * 16}px;width:calc(100% - 46px - ${(n - 1) * 16}px);z-index:${2 + k}`;
+      const pos = `inset-inline-start:46px;width:calc(100% - 49px);z-index:${2 + k}`;   // هر کار یک ردیفِ کامل؛ فقط ارتفاع با مدت عوض می‌شود
       return `<div class="pk-blk${t.status === 'doing' ? ' is-doing' : ''}${h < 44 ? ' is-short' : ''}${h < 30 ? ' is-tiny' : ''}" data-id="${t.id}" draggable="true" title="${esc(t.title)}" style="top:${yAt(s) + 1}px;height:${h}px;${pos};--pc:${pc(t)}">
         <b>${esc(t.title)}</b><small>${fa(clock(s))} تا ${fa(clock(Math.min(1440, s + dur(t))))} · ${est(dur(t))}</small><i class="pk-rs pk-rs-top" title="بکش تا شروع عوض شود"></i><i class="pk-rs" title="بکش تا مدت عوض شود"></i></div>`;
     }).join('');
