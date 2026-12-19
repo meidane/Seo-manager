@@ -1,4 +1,4 @@
-"""API‌های JSON فضای شخصی — همه با `admin_only`.
+"""API‌های JSON فضای شخصی — همه با `member_only`.
 
 تسک‌های شخصی همان `tasks.Task`اند؛ ساخت/جابه‌جایی اینجا (با دیفالت‌های شخصی که
 سرورساید تحمیل می‌شوند)، ولی done/حذف/تغییرِ تاریخ/تایمر/ویرایش از همان `tasks/api.py`
@@ -15,7 +15,7 @@ from datetime import date as _date
 
 from core.jalali import parse_jalali, to_en_digits
 
-from .access import admin_only
+from .access import member_only
 from .models import Goal, Habit, HabitLog
 
 PERSONAL_TYPE_NAME = 'شخصی'
@@ -85,7 +85,7 @@ def _create_personal_task(request, title):
     return t, None
 
 
-@admin_only
+@member_only
 @require_http_methods(['POST'])
 def ptask_add(request):
     """ثبتِ سریعِ اینباکس — بدونِ تاریخ (ایده)؛ دیفالت‌ها سرورساید تحمیل می‌شوند."""
@@ -95,7 +95,7 @@ def ptask_add(request):
     return JsonResponse({'id': t.id, 'title': t.title})
 
 
-@admin_only
+@member_only
 @require_http_methods(['PATCH'])
 def task_goal(request, pk):
     """وصل/قطعِ یک تسکِ شخصی به یک هدف ({goal: id} یا {goal: null})."""
@@ -117,7 +117,7 @@ def _ensure_plan(task, d, user):
     DailyPlan.objects.get_or_create(task=task, date=d, defaults={'user': user})
 
 
-@admin_only
+@member_only
 @require_http_methods(['PATCH'])
 def ptask_plan(request, pk):
     """تعیینِ تاریخِ برنامهٔ یک تسکِ شخصی (از اینباکسِ inline) + ثبتِ تاریخچهٔ روز."""
@@ -132,7 +132,7 @@ def ptask_plan(request, pk):
                          'planned_jalali': format_jalali(d) if d else ''})
 
 
-@admin_only
+@member_only
 @require_http_methods(['POST'])
 def ptask_move(request, pk):
     """انتقال به فردا — تاریخچهٔ روزِ فعلی حفظ می‌شود (رکوردِ DailyPlanِ روزِ قبل می‌ماند)."""
@@ -147,7 +147,7 @@ def ptask_move(request, pk):
     return JsonResponse({'ok': True, 'planned_date': nxt.isoformat()})
 
 
-@admin_only
+@member_only
 @require_http_methods(['POST'])
 def ptask_next_week(request, pk):
     """«» بعد» در اینباکس — ایده را به اینباکسِ هفتهٔ بعد می‌بَرد.
@@ -171,7 +171,7 @@ def ptask_next_week(request, pk):
     return JsonResponse({'ok': True, 'created_at': new_dt.date().isoformat()})
 
 
-@admin_only
+@member_only
 @require_http_methods(['PATCH'])
 def ptask_done(request, pk):
     """تیک/برداشتنِ انجام — هم وضعیتِ تسک، هم `DailyPlan.done`ِ روزِ برنامه‌اش را هم‌گام می‌کند."""
@@ -198,7 +198,7 @@ def ptask_done(request, pk):
     return JsonResponse({'ok': True, 'done': done})
 
 
-@admin_only
+@member_only
 @require_http_methods(['POST'])
 def ptask_reorder(request):
     ids = _body(request).get('ids') or []
@@ -215,7 +215,7 @@ def _weekdays_str(value):
     return ','.join(str(int(x)) for x in value if str(x).isdigit() and 0 <= int(x) <= 6)
 
 
-@admin_only
+@member_only
 @require_http_methods(['POST'])
 def habit_add(request):
     data = _body(request)
@@ -228,7 +228,7 @@ def habit_add(request):
     return JsonResponse({'id': h.id}, status=201)
 
 
-@admin_only
+@member_only
 @require_http_methods(['PATCH', 'DELETE'])
 def habit_detail(request, pk):
     h = get_object_or_404(Habit, pk=pk, user=request.user)
@@ -250,7 +250,7 @@ def habit_detail(request, pk):
     return JsonResponse({'ok': True})
 
 
-@admin_only
+@member_only
 @require_http_methods(['POST'])
 def habit_toggle(request):
     data = _body(request)
@@ -273,7 +273,7 @@ def _clean(html):
     return clean_html(html or '')
 
 
-@admin_only
+@member_only
 @require_http_methods(['POST'])
 def goal_add(request):
     data = _body(request)
@@ -288,7 +288,7 @@ def goal_add(request):
     return JsonResponse({'ok': True}, status=201)
 
 
-@admin_only
+@member_only
 @require_http_methods(['GET', 'PATCH', 'DELETE'])
 def goal_detail(request, pk):
     g = get_object_or_404(Goal, pk=pk, user=request.user)
@@ -323,7 +323,7 @@ def goal_detail(request, pk):
     return JsonResponse({'ok': True})
 
 
-@admin_only
+@member_only
 @require_http_methods(['POST'])
 def goal_add_task(request, pk):
     """افزودنِ تسکِ جدید (به اینباکس) که مستقیم به این هدف وصل است."""
@@ -336,7 +336,7 @@ def goal_add_task(request, pk):
     return JsonResponse({'id': t.id, 'title': t.title})
 
 
-@admin_only
+@member_only
 @require_http_methods(['POST'])
 def goal_reorder(request, pk):
     from .models import GoalLink
@@ -347,7 +347,7 @@ def goal_reorder(request, pk):
 
 
 # ── یادداشت‌های شخصی (چندتایی، TinyMCE) ──────────────────────────────────
-@admin_only
+@member_only
 @require_http_methods(['POST'])
 def note_add(request):
     from core.htmlsan import clean_html
@@ -360,7 +360,7 @@ def note_add(request):
     return JsonResponse({'id': n.id})
 
 
-@admin_only
+@member_only
 @require_http_methods(['PATCH', 'DELETE'])
 def note_edit(request, pk):
     from core.htmlsan import clean_html

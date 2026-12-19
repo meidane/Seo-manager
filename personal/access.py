@@ -1,28 +1,23 @@
-"""گیتِ دسترسیِ فضای شخصی — فقط و فقط کاربرِ `admin`.
+"""گیتِ دسترسیِ فضای شخصی — هر کاربرِ واردشده، فقط دادهٔ خودش.
 
-داده‌ی شخصی است؛ برای مخفی‌ماندنِ وجودِ صفحه، به‌جای ۴۰۳، ۴۰۴ می‌دهیم (کسی که
-دسترسی ندارد اصلاً نباید بفهمد چنین صفحه‌ای هست). علاوه بر این گیت، همه‌ی کوئری‌ها
-هم به `user=request.user` اسکوپ‌اند. **مخصوصِ یوزرِ `admin` است** — حتی سوپریوزرِ
-دیگری هم دسترسی ندارد (طبقِ درخواست).
+هر کوئری به `user=request.user` (عادت/هدف/یادداشت/ستون) یا همکارِ خودش (`assignee=me`، پروژهٔ شخصیِ
+`personal_owner=me` که `projects/access.py` از بقیه پنهان می‌کند) اسکوپ است؛ پس کسی دادهٔ شخصیِ دیگری را نمی‌بیند.
+ناشناس → ۴۰۴.
 """
 from functools import wraps
 
 from django.http import Http404
 
-# فقط این یوزرنیم مجاز است (به‌همراهِ سوپریوزر‌بودن، برای اطمینانِ مضاعف)
-ADMIN_USERNAME = 'admin'
+
+def _can_use(user):
+    return bool(user and user.is_authenticated and user.is_active)
 
 
-def _is_admin(user):
-    return bool(user and user.is_authenticated and user.is_superuser
-                and user.username == ADMIN_USERNAME)
-
-
-def admin_only(view):
-    """دکوریتورِ ویو/API — اگر سوپریوزر نبود، ۴۰۴."""
+def member_only(view):
+    """دکوریتورِ ویو/API — ناشناس/غیرفعال → ۴۰۴."""
     @wraps(view)
     def _wrapped(request, *args, **kwargs):
-        if not _is_admin(request.user):
+        if not _can_use(request.user):
             raise Http404
         return view(request, *args, **kwargs)
     return _wrapped

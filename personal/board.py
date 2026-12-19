@@ -3,7 +3,7 @@
 بورد = برنامهٔ ساعتیِ روز (planned_date/planned_time/estimate_minutes) + ستون‌های در حال انجام / برای انجام /
 عقب‌افتاده / آینده / ایده (از status و personal_lane؛ «عقب‌افتاده» = برای انجام/آینده با تاریخِ گذشته).
 فرانت: `static/js/personal-board.js`. این‌جا فقط داده و جابه‌جایی است:
-- GET  `api/board/`       → کارهای بازِ من (همهٔ پروژه‌های در دسترس)، بدونِ رویدادها.
+- GET  `api/board/`       → کارهای بازِ من (همهٔ پروژه‌های در دسترس)، بدونِ رویدادها + `done` (۴۰ انجام‌شدهٔ آخر).
 - PATCH `api/board/`      → جابه‌جاییِ یک کارت {id, version, date?(ISO|null), lane?, minutes?, time?}.
 - POST/PATCH/DELETE `api/columns/` → ستون‌های سفارشیِ کاربر (`PersonalColumn`؛ تسک: `personal_lane='c<id>'`).
 - POST `api/capture/`     → ثبتِ سریع (idempotent با `key`) از نوارِ افزودنِ بورد.
@@ -26,7 +26,7 @@ from tasks import history
 from tasks.api import _custom_fields_error, _publish_url_error
 from tasks.models import Task, TaskTypeDef
 from tasks.recurrence import numbered
-from .access import admin_only
+from .access import member_only
 from .api import _body, _pdate, personal_context
 from .models import CaptureReceipt, PersonalColumn
 
@@ -133,7 +133,16 @@ def _open(me, ids):
             .select_related('project'))
 
 
-@admin_only
+DONE_LIMIT = 40
+
+
+def _done(me, ids):
+    """ستونِ «انجام‌شده»: آخرین انجام‌شده‌ها اول (تاریخِ انجام، بعد آخرین تغییر)."""
+    return list(Task.objects.filter(assignee=me, project_id__in=ids, status__in=[Task.DONE, Task.PENDING])
+                .select_related('project').order_by('-done_date', '-updated_at')[:DONE_LIMIT])
+
+
+@member_only
 @never_cache
 @require_http_methods(['GET', 'PATCH'])
 def board(request):
@@ -154,7 +163,9 @@ def board(request):
             if is_custom(c['lane']) and c['lane'] not in lanes:   # ستونِ حذف‌شده → «برای انجام»
                 c['lane'] = 'todo'
             tasks.append(c)
-        return JsonResponse(dict(**options(request, ctx), tasks=tasks, columns=cols, colors=PersonalColumn.COLORS))
+        done = [dict(card(t, pid), done_label=format_jalali(t.done_date, fa_digits=True) if t.done_date else '')
+                for t in numbered(_done(me, ids)) if lane(t) != 'event']
+        return JsonResponse(dict(**options(request, ctx), tasks=tasks, done=done, columns=cols, colors=PersonalColumn.COLORS))
     data = _body(request)
     if not isinstance(data, dict) or type(data.get('id')) is not int:
         return error('شناسه نامعتبر است')
@@ -175,7 +186,7 @@ def board(request):
         return JsonResponse(card(numbered([t])[0], pid))
 
 
-@admin_only
+@member_only
 @require_http_methods(['POST', 'PATCH', 'DELETE'])
 def columns(request):
     """ستون‌های سفارشیِ بورد: POST {title,color} · PATCH {id,title?,color?,order?: [ids]} · DELETE {id}.
@@ -217,7 +228,7 @@ def columns(request):
     return JsonResponse(dict(id=c.pk, lane=c.lane, title=c.title, color=c.color))
 
 
-@admin_only
+@member_only
 @never_cache
 @require_http_methods(['GET', 'POST'])
 def capture(request):

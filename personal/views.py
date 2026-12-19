@@ -14,7 +14,7 @@ from django.views import View
 from calendarapp.views import calendar_base_context
 from core.jalali import WEEKDAY_NAMES, format_jalali, jalali_long
 
-from .access import admin_only
+from .access import member_only
 from .api import PERSONAL_TYPE_NAME, personal_context
 from .models import Goal, Habit, HabitLog, PersonalNote, week_saturday
 
@@ -27,7 +27,7 @@ def _pct(done, total):
     return round(done / total * 100) if total else 0
 
 
-@method_decorator(admin_only, name='dispatch')
+@method_decorator(member_only, name='dispatch')
 class PersonalDashboardView(View):
     template_name = 'personal/index.html'
 

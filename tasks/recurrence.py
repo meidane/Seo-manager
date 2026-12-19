@@ -20,6 +20,16 @@ def series_members():
     return Task.all_objects.exclude(is_placeholder=True, deleted_at__isnull=False)
 
 
+def occurrence_label(t):
+    """«(۱۵ مهر) #۲» — روزِ برنامهٔ همین رخداد + شمارهٔ آن در سری (بی‌تاریخ: فقط «#۲»)."""
+    from core.jalali import MONTH_NAMES, g2j, to_fa_digits
+    num = '#' + to_fa_digits(t.occurrence)
+    if not t.planned_date:
+        return num
+    jd = g2j(t.planned_date)
+    return f'({to_fa_digits(jd.day)} {MONTH_NAMES[jd.month - 1]}) {num}'
+
+
 def numbered(tasks):
     # Stable creation order, including deleted occurrences so later numbers never shift on soft delete.
     rows = list(tasks or [])
@@ -33,7 +43,8 @@ def numbered(tasks):
         for t in rows:
             if t.pk in ranks:
                 t.occurrence = ranks[t.pk]
-                t.display_title = f'{t.title} ({t.occurrence})'
+                t.occurrence_label = occurrence_label(t)
+                t.display_title = f'{t.title} {t.occurrence_label}'
     return rows
 
 

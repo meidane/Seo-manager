@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+from tasks.recurrence import occurrence_label
 from datetime import date, timedelta
 from uuid import uuid4
 
@@ -104,5 +106,7 @@ class BoardTests(TestCase):
                                 assignee=person, planned_date=day, recurrence=rule)
         with self.assertNumQueries(7):
             days = _virtual_recurrence(req, day, day + timedelta(days=4))
-        self.assertEqual([x['title'] for x in days[day + timedelta(days=1)]], ['x (2)', 'x (2)'])
+        lbl = occurrence_label(SimpleNamespace(occurrence=2, planned_date=day + timedelta(days=1)))
+        self.assertTrue(lbl.endswith('#۲'))
+        self.assertEqual([x['title'] for x in days[day + timedelta(days=1)]], ['x ' + lbl] * 2)
         self.assertEqual(len(days), 1)

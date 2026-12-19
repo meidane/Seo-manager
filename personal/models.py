@@ -5,7 +5,7 @@
 (`Project.personal_owner`، فقط خودش می‌بیند) — پس در تقویم/لیست هم فقط برای admin
 دیده می‌شوند بدونِ سیستمِ موازی. فقط عادت/هدف اینجا مدلِ اختصاصی دارند (معادلی در
 سیستمِ تسک ندارند). این اپ عمداً tenant-scoped **نیست**؛ اسکوپِ هر رکورد `user` است.
-دسترسی فقط برای یوزرِ `admin` (`personal.access.admin_only`).
+دسترسی فقط برای یوزرِ `admin` (`personal.access.member_only`).
 """
 from datetime import timedelta
 

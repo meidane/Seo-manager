@@ -16,6 +16,9 @@ from projects.access import accessible_project_ids
 from projects.models import Project
 from tasks.models import Task, TaskTypeDef
 
+from types import SimpleNamespace
+
+from tasks.recurrence import occurrence_label
 from .calendar_logic import build_month, month_bounds_gregorian, month_title
 
 
@@ -116,7 +119,7 @@ def _virtual_recurrence(request, start, end):
             if d >= start:
                 vd = tmpl.to_dict()
                 vd.update(id=None, virtual=True, is_placeholder=True, done=False,
-                          title=f'{tmpl.title} ({n})', planned_date_iso=d.isoformat(),
+                          title=f'{tmpl.title} {occurrence_label(SimpleNamespace(occurrence=n, planned_date=d))}', planned_date_iso=d.isoformat(),
                           planned_date_fa=format_jalali(d), overdue=False, series_task_id=rep)
                 out[d].append(vd)
     return out

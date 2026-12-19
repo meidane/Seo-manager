@@ -172,9 +172,9 @@ def _row(t, cols):
 
 
 def _board_context(gate, req):
-    from personal.access import _is_admin
+    from personal.access import _can_use
     from personal.board import context
-    if not _is_admin(gate.user) or not gate.user.is_active or not req.membership or not req.membership.is_active:
+    if not _can_use(gate.user) or not gate.user.is_active or not req.membership or not req.membership.is_active:
         raise ToolError('دسترسی فضای شخصی لازم است')
     if not hasattr(req, '_board_context'):
         from django.http import Http404

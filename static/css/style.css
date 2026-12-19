@@ -2498,6 +2498,10 @@ em.down{background:color-mix(in srgb,var(--bad-fg) 13%,transparent)}
 .pk-tag-p{background:color-mix(in srgb,var(--pc) 16%,transparent);color:var(--text)}
 .pk-tag-bad{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--bad-fg)}
 .pk-card.is-checking,.pk-blk.is-checking{opacity:.4}
+/* ستونِ «انجام‌شده» (آخرِ بورد): خطِ نازک روی عنوان، کم‌رنگ؛ آخرین انجام‌شده بالا */
+.pk-card.is-done{cursor:pointer;background:color-mix(in srgb,var(--card-solid) 70%,transparent)}
+.pk-card.is-done .pk-title{color:var(--text-dim);text-decoration:line-through;text-decoration-thickness:1px;text-decoration-color:var(--text-faint)}
+.pk-card.is-done .pk-tag{opacity:.75}
 
 /* امروز: کارهای بی‌ساعت + جدولِ ساعتی */
 .pk-loose{display:flex;flex-direction:column;gap:6px;margin:0;padding:8px;border-radius:10px;border:1px dashed var(--stroke);max-height:220px;overflow-y:auto}

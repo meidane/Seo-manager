@@ -48,23 +48,25 @@
   let addCol = null, addAt = null, addText = '';   // فرمِ افزودنِ بازِ یک ستون
 
   const T = () => data.today;
-  const cols = () => FIXED.concat((data.columns || []).map((c) => ({ k: c.lane, label: c.title, color: c.color, custom: c })));
+  const DONE = { k: 'done', label: 'انجام‌شده', color: 'slate' };   // همیشه آخر، بعد از ستون‌های سفارشی
+  const cols = () => FIXED.concat((data.columns || []).map((c) => ({ k: c.lane, label: c.title, color: c.color, custom: c })), [DONE]);
   function laneOf(t) {
     if (t.status === 'doing') return 'doing';
     const l = t.lane && t.lane !== 'todo' ? t.lane : 'todo';
     if (l !== 'idea' && t.date && t.date < T()) return 'late';
     return l;
   }
-  function visible() {
+  function visible(src = data.tasks) {
     const pid = +$('[data-pk-project]').value || 0;
     const q = norm($('[data-pk-search]').value);
-    return data.tasks.filter((t) => (!pid || t.project === pid) && (!q || norm(t.title + t.project_name).includes(q)));
+    return src.filter((t) => (!pid || t.project === pid) && (!q || norm(t.title + t.project_name).includes(q)));
   }
 
   // ── کارت ──
   const check = (t) => `<button type="button" class="st-check st-${t.status}" data-id="${t.id}" data-status="${t.status}" aria-label="تکمیل"><svg class="st-chk-ic" viewBox="0 0 448 512" aria-hidden="true"><path fill="currentColor" d="M438.6 105.4c12.5 12.5 12.5 32.8 0 45.3l-256 256c-12.5 12.5-32.8 12.5-45.3 0l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0L160 338.7 393.4 105.4c12.5-12.5 32.8-12.5 45.3 0z"/></svg></button>`;
   const pc = (t) => (t.color ? `rgb(${t.color})` : 'var(--slate)');
   function cardHtml(t, inDay = false) {   // inDay: داخلِ ستونِ «امروز» برچسبِ «امروز» زائد است
+    if (t.done) return doneHtml(t);
     const meta = [];
     if (t.project_name) meta.push(`<span class="pk-tag pk-tag-p" style="--pc:${pc(t)}">${esc(t.project_name)}</span>`);
     if (t.date && t.date < T()) meta.push(`<span class="pk-tag pk-tag-bad">${esc(fmt(t.date, { day: 'numeric', month: 'short' }))}</span>`);
@@ -76,9 +78,17 @@
       <div class="pk-body"><div class="pk-title">${esc(t.title)}</div>${meta.length ? `<div class="pk-meta">${meta.join('')}</div>` : ''}</div></article>`;
   }
 
+  function doneHtml(t) {   // «انجام‌شده»: خطِ نازک روی عنوان، فقط پروژه + روزِ انجام؛ درگ‌نشدنی (تیک = برگرداندن)
+    const meta = [];
+    if (t.project_name) meta.push(`<span class="pk-tag pk-tag-p" style="--pc:${pc(t)}">${esc(t.project_name)}</span>`);
+    if (t.done_label) meta.push(`<span class="pk-tag">${esc(t.done_label)}</span>`);
+    return `<article class="pk-card is-done" data-id="${t.id}">${check(t)}
+      <div class="pk-body"><div class="pk-title">${esc(t.title)}</div>${meta.length ? `<div class="pk-meta">${meta.join('')}</div>` : ''}</div></article>`;
+  }
+
   // ── افزودنِ درونِ ستون ──
   function addHtml(k) {
-    if (k === 'late') return '';
+    if (k === 'late' || k === 'done') return '';
     if (addCol !== k) return `<button type="button" class="pk-addbtn" data-add="${k}">${icon('plus')} کار جدید</button>`;
     const ph = k === 'day' ? `کار برای ساعتِ ${fa(clock(addAt ?? nextFree() ?? 540))}…` : 'عنوانِ کار… (Enter)';
     return `<form class="pk-addf" data-addf="${k}" autocomplete="off">
@@ -143,8 +153,9 @@
       (groups[l] || groups.todo).push(t);
     });
     const order = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || b.id - a.id;
-    Object.values(groups).forEach((g) => g.sort(order));
+    Object.entries(groups).forEach(([k, g]) => k !== 'done' && g.sort(order));
     groups.day = list.filter((t) => t.date === day);
+    groups.done = visible(data.done || []);   // سرور مرتب کرده: آخرین انجام‌شده اول
     $('[data-pk-count]').textContent = fa(list.length);
     if (!all.some((c) => c.k === active)) active = 'day';
 
@@ -160,7 +171,7 @@
         : `<header class="pk-col-h"><b>${esc(c.label)}</b><span class="pk-count">${fa(groups[c.k].length)}</span>
            ${c.custom ? `<button type="button" class="pk-col-menu" data-col-edit="${c.custom.id}" title="ویرایشِ ستون">${icon('more')}</button>` : ''}</header>`;
       const body = c.k === 'day' ? dayBody(list)
-        : `<div class="pk-list">${groups[c.k].map(cardHtml).join('') || '<p class="pk-empty">خالی</p>'}</div>`;
+        : `<div class="pk-list">${groups[c.k].map((t) => cardHtml(t)).join('') || '<p class="pk-empty">خالی</p>'}</div>`;
       return `<section class="pk-col pk-col-${c.custom ? 'custom' : c.k}${on}" data-col="${c.k}" style="--c:var(--${c.color})">${head}${addHtml(c.k)}${body}</section>`;
     }).join('') + `<button type="button" class="pk-col-new" data-col-new>${icon('plus')} ستون جدید</button>`;
     const sc = box.querySelector('.pk-day-scroll');
@@ -197,6 +208,13 @@
       try { upsert(await App.fetchJSON(API, { method: 'PATCH', body: Object.assign({ id: t.id, version: cur ? cur.version : t.version }, fields) })); render(); refreshCal(); }
       catch (_) { await load(); }
     });
+  }
+  async function markDone(t) {   // انداختن روی «انجام‌شده» = تکمیل (همان API ِ چک‌باکس؛ بازبینی‌دار → در انتظارِ بازبینی)
+    data.tasks = data.tasks.filter((x) => x.id !== t.id);
+    (data.done = data.done || []).unshift(Object.assign({}, t, { done: true, status: 'done', done_label: '' }));
+    render();
+    try { await App.fetchJSON(`/tasks/api/${t.id}/status/`, { method: 'PATCH', body: { status: 'done' } }); } catch (_) {}
+    await load(); refreshCal();
   }
   function dropOnLane(t, lane) {
     if (laneOf(t) === lane && t.date !== T()) return;
@@ -446,7 +464,8 @@
       const f = { date: day, time: clock(m), minutes: dur(t) };
       if (t.status !== 'doing' && laneOf(t) !== 'todo') f.lane = 'todo';
       patch(t, f);
-    } else dropOnLane(t, k);
+    } else if (k === 'done') markDone(t);
+    else dropOnLane(t, k);
   });
 
   // تغییرِ مدت با کشیدنِ لبهٔ پایینِ بلوک (موس و لمس)
