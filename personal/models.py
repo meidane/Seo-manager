@@ -21,6 +21,23 @@ class CaptureReceipt(models.Model):
     task_id = models.PositiveBigIntegerField(null=True)
 
 
+class PersonalColumn(models.Model):
+    """ستونِ سفارشیِ بوردِ شخصی (کنارِ ستون‌های ثابت). تسکِ داخلش `Task.personal_lane='c<id>'` دارد.
+    color = نامِ متغیرِ رنگِ CSS (بدونِ --)، نه کدِ رنگ — تا در هر دو تم درست باشد."""
+    COLORS = ['primary', 'info', 'success', 'warning', 'orange', 'danger', 'violet', 'pink', 'slate']
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='personal_columns')
+    title = models.CharField('عنوان', max_length=60)
+    color = models.CharField('رنگ', max_length=12, default='violet')
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ['order', 'id']
+
+    @property
+    def lane(self):
+        return f'c{self.pk}'
+
+
 from core.jalali import g2j
 
 

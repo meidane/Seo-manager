@@ -4,15 +4,14 @@
 اینجا فقط ساخت/جابه‌جایی + عادت/هدف.
 """
 from django.urls import path
-from core.pwa import quick_page
 
 from . import api, views, board
 
 app_name = 'personal'
 
 urlpatterns = [
-    path('quick/', quick_page, name='quick'),
     path('api/board/', board.board, name='board'),
+    path('api/columns/', board.columns, name='board_columns'),
     path('api/capture/', board.capture, name='capture'),
     path('', views.PersonalDashboardView.as_view(), name='index'),
     path('api/tasks/', api.ptask_add, name='ptask_add'),

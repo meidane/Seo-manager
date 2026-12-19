@@ -2429,3 +2429,141 @@ em.down{background:color-mix(in srgb,var(--bad-fg) 13%,transparent)}
   .rep-edit td.ri-act{flex-direction:row!important;align-items:flex-end;justify-content:flex-end;gap:6px}
   .rep-edit .ri-url{max-width:100%;flex:1 1 160px;margin:0}
 }
+
+/* ═══ فضای شخصی — بوردِ کانبان (#my-board، static/js/personal-board.js) ═══
+   ستون‌ها: امروز (ساعت‌به‌ساعت) · در حال انجام · برای انجام · عقب‌افتاده · آینده · ایده · ستون‌های سفارشی.
+   رنگِ هر ستون = --c (یک متغیرِ وضعیت، مثلِ var(--info))؛ سرستونِ پُررنگ با متنِ --on-accent.
+   دسکتاپ: ستون‌ها کنارِ هم با اسکرولِ افقیِ داخلی؛ ≤760px: تب + یک ستون. */
+:root{--on-accent:#fff;--solid-shade:#0B1020}
+.pk{display:flex;flex-direction:column;gap:12px;min-width:0}
+.pk-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pk-head h1{margin:0;font-size:20px;font-weight:800;display:flex;align-items:center;gap:8px}
+.pk-head h1 span{font-size:12px;font-weight:500;color:var(--text-dim);background:var(--fill-strong);padding:1px 9px;border-radius:99px}
+.pk-head h1 span:empty{display:none}
+.pk-tools{display:flex;gap:8px;margin-inline-start:auto;align-items:center}
+.pk-tools .pk-filter{width:auto;min-width:150px;max-width:210px;height:34px;padding:4px 10px}
+.pk-search{position:relative;display:flex;align-items:center}
+.pk-search .ic{position:absolute;inset-inline-start:10px;width:13px;height:13px;color:var(--text-faint);pointer-events:none}
+.pk .pk-search input.input{width:190px;height:34px;padding-inline-start:30px}
+
+.pk-tabs{display:none}
+.pk-cols{display:grid;grid-template-columns:minmax(290px,1.35fr) repeat(var(--pk-n,5),minmax(232px,1fr)) 150px;gap:10px;
+  overflow-x:auto;padding-bottom:8px;align-items:start;scrollbar-width:thin}
+.pk-loading{padding:40px;text-align:center;color:var(--text-dim);grid-column:1/-1}
+
+/* ستون */
+.pk-col{display:flex;flex-direction:column;gap:8px;min-width:0;border-radius:var(--r);padding:0 0 8px;
+  background:color-mix(in srgb,var(--c) 5%,var(--glass));border:1px solid var(--stroke-soft);transition:background .15s,border-color .15s}
+.pk-col-h{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border-radius:var(--r) var(--r) 0 0;
+  background:color-mix(in srgb,var(--c) 80%,var(--solid-shade));color:var(--on-accent)}
+.pk-col-h b{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-col-h small{font-size:11.5px;opacity:.85;white-space:nowrap}
+.pk-count{font-size:12px;font-weight:600;opacity:.9}
+.pk-count::before{content:"("}.pk-count::after{content:")"}
+.pk-col-menu{margin-inline-start:auto;display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:7px;background:transparent;color:inherit;cursor:pointer}
+.pk-col-menu:hover{background:color-mix(in srgb,var(--on-accent) 18%,transparent)}
+.pk-col-menu .ic{width:14px;height:14px}
+.pk-nav{margin-inline-start:auto;display:flex;gap:3px}
+.pk-nav button{border:0;border-radius:7px;background:color-mix(in srgb,var(--on-accent) 16%,transparent);color:inherit;font:inherit;
+  font-size:12px;min-width:26px;height:26px;padding:0 7px;cursor:pointer}
+.pk-nav button:hover{background:color-mix(in srgb,var(--on-accent) 28%,transparent)}
+
+/* افزودن */
+.pk-addbtn{margin:0 8px;display:flex;align-items:center;justify-content:center;gap:6px;height:34px;border-radius:9px;
+  border:1px dashed var(--stroke);background:var(--fill);color:var(--text-dim);font:inherit;font-size:12.5px;cursor:pointer}
+.pk-addbtn:hover{color:var(--text);border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,transparent)}
+.pk-addbtn .ic{width:11px;height:11px}
+.pk-addf{margin:0 8px;padding:8px;border-radius:10px;background:var(--card-solid);border:1px solid var(--c);display:flex;flex-direction:column;gap:8px}
+.pk .pk-addf textarea{width:100%;resize:none;border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;line-height:1.7;outline:none;padding:2px;min-height:46px}
+.pk-addf textarea::placeholder{color:var(--text-faint)}
+.pk-addf-b{display:flex;gap:6px;align-items:center}
+.pk-addf-more{margin-inline-start:auto;border:0;background:transparent;color:var(--text-dim);font:inherit;font-size:11.5px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.pk-addf.is-busy{opacity:.6;pointer-events:none}
+
+.pk-list{display:flex;flex-direction:column;gap:7px;padding:0 8px;max-height:min(66vh,680px);overflow-y:auto;scrollbar-width:thin;min-height:60px}
+.pk-empty{margin:14px auto;color:var(--text-faint);font-size:12px}
+
+/* کارت */
+.pk-card{display:flex;align-items:flex-start;gap:9px;padding:10px 11px;border-radius:10px;cursor:pointer;
+  background:var(--card-solid);border:1px solid var(--stroke-soft);transition:border-color .15s,box-shadow .15s,opacity .2s}
+.pk-card:hover{border-color:var(--stroke);box-shadow:0 4px 14px -8px var(--c)}
+.pk-card .st-check{flex:none;margin-top:2px;width:18px;height:18px}
+.pk-body{flex:1;min-width:0}
+.pk-title{font-size:13px;line-height:1.7;overflow-wrap:anywhere;color:var(--text)}
+.pk-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.pk-tag{display:inline-flex;align-items:center;font-size:11px;line-height:1;padding:5px 8px;border-radius:6px;background:var(--fill-strong);color:var(--text-dim);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.pk-tag-p{background:color-mix(in srgb,var(--pc) 16%,transparent);color:var(--text)}
+.pk-tag-bad{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--bad-fg)}
+.pk-card.is-checking,.pk-blk.is-checking{opacity:.4}
+
+/* امروز: کارهای بی‌ساعت + جدولِ ساعتی */
+.pk-loose{display:flex;flex-direction:column;gap:6px;margin:0 8px;padding:8px;border-radius:10px;border:1px dashed var(--stroke);max-height:220px;overflow-y:auto}
+.pk-loose-h{font-size:11px;color:var(--text-faint)}
+.pk-loose .pk-card{padding:7px 9px}
+.pk-day-scroll{padding:0;max-height:min(66vh,680px)}
+.pk-tl{position:relative;margin:0 8px 0 4px}
+.pk-hr{position:absolute;inset-inline:0;height:52px;border-top:1px solid var(--stroke-soft);cursor:copy}
+.pk-hr:hover{background:var(--row-alt)}
+.pk-hr span{position:absolute;inset-inline-end:0;top:3px;font-size:10.5px;color:var(--text-faint);direction:ltr;width:40px;text-align:left}
+.pk-now{position:absolute;inset-inline:0 42px;height:2px;background:var(--danger);z-index:3;pointer-events:none}
+.pk-now::before{content:"";position:absolute;inset-inline-start:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--danger)}
+.pk-blk{position:absolute;z-index:2;
+  display:flex;flex-direction:column;gap:1px;padding:5px 9px 8px;border-radius:8px;overflow:hidden;cursor:grab;
+  background:color-mix(in srgb,var(--pc) 22%,var(--card-solid));border:1px solid color-mix(in srgb,var(--pc) 40%,transparent);
+  border-inline-start:3px solid var(--pc)}
+.pk-blk:hover{border-color:var(--pc);z-index:9!important}
+.pk-blk b{font-size:12.5px;font-weight:600;line-height:1.5;color:var(--text);overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.pk-blk small{font-size:10.5px;color:var(--text-dim)}
+.pk-blk.is-short{flex-direction:row;align-items:center;gap:8px;padding-block:2px}
+.pk-blk.is-short b{-webkit-line-clamp:1;flex:1;min-width:0}
+.pk-blk.is-doing{box-shadow:0 0 0 1px var(--info)}
+.pk-blk.is-resize{z-index:4;cursor:ns-resize}
+.pk-rs{position:absolute;inset-inline:0;bottom:0;height:8px;cursor:ns-resize;touch-action:none}
+.pk-rs::after{content:"";position:absolute;bottom:2px;inset-inline-start:calc(50% - 12px);width:24px;height:3px;border-radius:3px;background:var(--pc);opacity:0;transition:opacity .15s}
+.pk-blk:hover .pk-rs::after{opacity:.9}
+.pk-ghost{position:absolute;z-index:1;inset-inline:0 46px;border-radius:8px;border:2px dashed var(--c);background:color-mix(in srgb,var(--c) 12%,transparent);
+  font-size:11px;color:var(--text);padding:4px 8px;pointer-events:none}
+
+/* درگ */
+.pk-card.is-drag,.pk-blk.is-drag{opacity:.35}
+.pk.is-dragging .pk-col:not(.pk-col-late){border-style:dashed;border-color:var(--stroke)}
+.pk-col.is-over{border-style:solid;border-color:var(--c);background:color-mix(in srgb,var(--c) 11%,var(--glass))}
+
+/* «＋ ستون جدید» */
+.pk-col-new{display:flex;align-items:center;justify-content:center;gap:6px;height:44px;border-radius:var(--r);border:1px dashed var(--stroke);
+  background:transparent;color:var(--text-dim);font:inherit;font-size:12.5px;cursor:pointer}
+.pk-col-new:hover{color:var(--text);background:var(--fill)}
+.pk-col-new .ic{width:11px;height:11px}
+.pk-ce-l{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--text-dim);margin-bottom:14px}
+.pk-swatches{display:flex;gap:8px;flex-wrap:wrap}
+.pk-swatches button{width:30px;height:30px;border-radius:9px;border:2px solid transparent;background:var(--c);cursor:pointer}
+.pk-swatches button.on{border-color:var(--text);box-shadow:0 0 0 2px var(--card-solid) inset}
+.pk-ce-del{color:var(--bad-fg)}
+
+/* تقویمِ زیرِ بورد */
+.pers-cal{padding:14px}
+
+@media (max-width:1100px){
+  .pk-tools{margin-inline-start:0;width:100%}
+  .pk-tools .pk-filter{flex:1;max-width:none}
+  .pk-search{flex:1}
+  .pk .pk-search input.input{width:100%}
+}
+@media (max-width:760px){
+  .pk-head h1{font-size:18px}
+  .pk-tabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px}
+  .pk-tabs::-webkit-scrollbar{display:none}
+  .pk-tabs button{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--stroke-soft);background:var(--fill);
+    color:var(--text-dim);font:inherit;font-size:12.5px;padding:6px 12px;border-radius:99px;cursor:pointer}
+  .pk-tabs button span{font-size:11px}
+  .pk-tabs button.on{background:color-mix(in srgb,var(--c) 80%,var(--solid-shade));border-color:transparent;color:var(--on-accent)}
+  .pk-tabs .pk-tab-add .ic{width:11px;height:11px}
+  .pk-cols{display:block;overflow:visible}
+  .pk-col{display:none}
+  .pk-col.on{display:flex}
+  .pk-col-new{display:none}
+  .pk-list{max-height:none}
+  .pk-day-scroll{max-height:70vh}
+  .pk-title{font-size:13.5px}
+  .pers-cal{padding:8px}
+}

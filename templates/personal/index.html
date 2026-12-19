@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% load static seo_extras %}
 
-{% block head %}<link rel="stylesheet" href="{% static 'css/personal-board.css' %}?v={% asset_v %}">{% endblock %}
 {% block content %}
 <div class="pers" data-today="{{ life.birth_iso|slice:'0:0' }}"
      data-birth="{{ life.birth_iso }}" data-death="{{ life.death_iso }}">
@@ -13,32 +12,26 @@
     </div>
   {% endif %}
 
-  {% comment %}زیر بورد = تقویمِ مشترک (همان ماژولِ /calendar/؛ دوبار کد نزن): فیکس روی خودم
-  (فیلترِ همکار مخفی)، پنلِ «تسک‌های بدون تاریخ» باز = اینباکس، فیلدِ افزودنِ سریع روشن
-  (پیش‌فرضِ شخصی)، تسکِ سریع در پروژهٔ شخصی ساخته می‌شود.{% endcomment %}
+  {% comment %}بالای صفحه = بوردِ کانبانِ زمانی (static/js/personal-board.js؛ ستون‌ها از تاریخ ساخته می‌شوند،
+  کلیک روی کارت = مودالِ اصلیِ تسک openTask). زیرش تقویمِ مشترک (همان ماژولِ /calendar/)، فیکس روی خودم.{% endcomment %}
   {% if me_colleague_id %}
-  <div id="my-board">
-    <div class="pb-tools"><strong>کارهای من</strong><span id="pb-total">در حال دریافت…</span>
-      <select id="pb-project" aria-label="فیلتر پروژه"></select>
-      <input id="pb-search" placeholder="جستجوی تسک…" type="search">
-      <button id="pb-refresh" title="به‌روزرسانی">↻</button>
-    </div>
-    <div class="pb-grid"></div>
-    <dialog id="pb-dialog"><form id="pb-editor"><b></b>
-      <label>ستون<select name="lane"><option value="doing">در حال انجام</option><option value="todo">برای انجام</option><option value="future">آینده</option><option value="idea">ایده</option></select></label>
-      <label>روز برنامه (شمسی)<input dir="ltr" name="date" placeholder="۱۴۰۵/۰۹/۲۸"></label><button type="button" data-plan>انتخاب روز بورد</button>
-      <label>ساعت<input type="time" name="time" required></label>
-      <label>مدت به دقیقه<input name="minutes" type="number" min="1" max="1440" required></label>
-      <button type="submit">ذخیره</button><button type="button" onclick="this.closest('dialog').close()">انصراف</button>
-    </form></dialog>
-  </div>
+  <section class="pk" id="my-board" data-personal-type="{{ personal_type_id }}">
+    <header class="pk-head">
+      <h1>کارهای من <span data-pk-count></span></h1>
+      <div class="pk-tools">
+        <select class="input pk-filter" data-pk-project aria-label="فیلتر پروژه"><option value="">همهٔ پروژه‌ها</option></select>
+        <label class="pk-search">{% icon 'search' %}<input class="input" type="search" data-pk-search placeholder="جستجو…"></label>
+      </div>
+    </header>
+    <nav class="pk-tabs" data-pk-tabs></nav>
+    <div class="pk-cols" data-pk-cols><div class="pk-loading">در حال دریافت…</div></div>
+  </section>
   {% endif %}
-  <details id="pb-calendar"><summary class="btn btn-sm" style="margin-bottom:12px;cursor:pointer">تقویم ماهانه و کارهای بدون تاریخ</summary>
-  <section class="card glass cal pers-cal"  style="margin-top:0;margin-bottom:14px">
-    {% include "calendarapp/_calendar.html" with cal_jyear=jyear cal_jmonth=jmonth cal_can_create=can_create_task cal_fixed_assignee=me_colleague_id cal_undated_default=True cal_quick_add=True cal_personal=True cal_quick_project=personal_project_id cal_quick_type=personal_type_id %}
+
+  <section class="card glass cal pers-cal">
+    {% include "calendarapp/_calendar.html" with cal_jyear=jyear cal_jmonth=jmonth cal_can_create=can_create_task cal_fixed_assignee=me_colleague_id cal_undated_default=False cal_quick_add=True cal_personal=True cal_quick_project=personal_project_id cal_quick_type=personal_type_id %}
   </section>
 
-  </details>
   {# ── هبیت ترکر (هفتهٔ جاری) ── #}
   <section class="card glass pers-box" id="habit-box">
     <div class="pers-head">

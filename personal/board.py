@@ -1,3 +1,14 @@
+"""بوردِ کانبانِ فضای شخصی (`/personal/` بالای صفحه) — API.
+
+بورد = برنامهٔ ساعتیِ روز (planned_date/planned_time/estimate_minutes) + ستون‌های در حال انجام / برای انجام /
+عقب‌افتاده / آینده / ایده (از status و personal_lane؛ «عقب‌افتاده» = برای انجام/آینده با تاریخِ گذشته).
+فرانت: `static/js/personal-board.js`. این‌جا فقط داده و جابه‌جایی است:
+- GET  `api/board/`       → کارهای بازِ من (همهٔ پروژه‌های در دسترس)، بدونِ رویدادها.
+- PATCH `api/board/`      → جابه‌جاییِ یک کارت {id, version, date?(ISO|null), lane?, minutes?, time?}.
+- POST/PATCH/DELETE `api/columns/` → ستون‌های سفارشیِ کاربر (`PersonalColumn`؛ تسک: `personal_lane='c<id>'`).
+- POST `api/capture/`     → ثبتِ سریع (idempotent با `key`) از نوارِ افزودنِ بورد.
+«رویداد» (تولد/یادآورِ سالانه) = `personal_lane='event'` یا عنوانی که با 🎂 شروع شود → در بورد نیست، فقط تقویم. `LANES/lane/set_lane/clock` را MCP هم می‌خواند (`mcpgate/panel/tasks.py`).
+"""
 from datetime import time
 from uuid import UUID
 
@@ -17,20 +28,35 @@ from tasks.models import Task, TaskTypeDef
 from tasks.recurrence import numbered
 from .access import admin_only
 from .api import _body, _pdate, personal_context
-from .models import CaptureReceipt
+from .models import CaptureReceipt, PersonalColumn
 
-LANES = ('doing', 'todo', 'future', 'idea')
+LANES = ('doing', 'todo', 'future', 'idea', 'event')
+EVENT_PREFIX = '🎂'
 
 
 def lane(t):
+    if t.personal_lane == 'event' or (t.title or '').startswith(EVENT_PREFIX):
+        return 'event'
     return 'doing' if t.status == Task.DOING else t.personal_lane or 'todo'
 
 
+def is_custom(value):
+    return isinstance(value, str) and value[:1] == 'c' and value[1:].isdigit()
+
+
 def set_lane(t, value):
-    if value not in LANES or t.status not in (Task.TODO, Task.DOING):
+    if (value not in LANES and not is_custom(value)) or t.status not in (Task.TODO, Task.DOING):
         raise ValueError('ستون یا وضعیت نامعتبر است')
     t.status = Task.DOING if value == 'doing' else Task.TODO
-    t.personal_lane = value if value in ('future', 'idea') else None
+    t.personal_lane = value if value in ('future', 'idea', 'event') or is_custom(value) else None
+
+
+def move_lane(t, value):
+    """جابه‌جاییِ بورد: مثلِ set_lane ولی «در حال انجام» را با بردن به ستونِ تاریخ‌دار پایین نمی‌آورد."""
+    if value == 'todo' and t.status == Task.DOING:
+        t.personal_lane = None
+        return
+    set_lane(t, value)
 
 
 def clock(value):
@@ -41,11 +67,22 @@ def clock(value):
         raise ValueError('ساعت نامعتبر است')
 
 
-def card(t):
-    return dict(id=t.pk, title=getattr(t, 'display_title', t.title), project=t.project_id,
-                date=t.planned_date, label=format_jalali(t.planned_date) if t.planned_date else '',
-                time=t.planned_time.strftime('%H:%M'), minutes=t.estimate_minutes,
-                lane=lane(t), version=t.updated_at.isoformat(), late=t.deadline_passed)
+def _rgb(t):
+    return t._project_color_rgb() if t.project_id else ''
+
+
+def card(t, private_id=None):
+    done = t.status in (Task.DONE, Task.PENDING)
+    return dict(
+        id=t.pk, title=getattr(t, 'display_title', t.title), status=t.status, lane=lane(t), done=done,
+        project=t.project_id, project_name='' if t.project_id == private_id else t.project.name,
+        color=_rgb(t), date=t.planned_date.isoformat() if t.planned_date else None,
+        label=format_jalali(t.planned_date, fa_digits=True) if t.planned_date else '',
+        time=t.planned_time.strftime('%H:%M') if hasattr(t.planned_time, 'strftime') else '',
+        minutes=t.estimate_minutes or 0, spent=t.spent_minutes if hasattr(t, 'spent_minutes') else 0,
+        deadline=t.deadline.isoformat() if t.deadline else None,
+        deadline_label=format_jalali(t.deadline, fa_digits=True) if t.deadline else '',
+        late=t.deadline_passed, recurring=bool(t.recurrence_id), version=t.updated_at.isoformat())
 
 
 def context(request):
@@ -60,25 +97,26 @@ def options(request, ctx):
     me, private, _, ids = ctx
     projects = Project.objects.filter(pk__in=ids).order_by('name')
     return dict(owner=f'{request.user.pk}.{request.organization.pk}.{me.pk}',
-                projects=[[p.pk, p.name, p.status == Project.ACTIVE or p == private] for p in projects],
+                projects=[[p.pk, p.name, p.status == Project.ACTIVE or p == private, p.domain or '', p.color or '']
+                          for p in projects],
                 personal=private.pk if private and private.pk in ids else None,
                 csrf=get_token(request), today=timezone.localdate())
 
 
-def change(t, data):
+def change(t, data, move=False):
     if 'lane' in data:
-        set_lane(t, data['lane'])
+        (move_lane if move else set_lane)(t, data['lane'])
     if 'date' in data:
         if t.recurrence_id and not data['date']:
-            raise ValueError('برای تکرار، تاریخ جایگزین انتخاب کنید')
+            raise ValueError('کارِ تکرارشونده باید تاریخ داشته باشد')
         if data['date'] and not isinstance(data['date'], str):
             raise ValueError('تاریخ نامعتبر است')
         t.planned_date = _pdate(data['date'])
         if data['date'] and not t.planned_date:
             raise ValueError('تاریخ نامعتبر است')
-    if 'time' in data:
+    if data.get('time'):
         t.planned_time = clock(data['time'])
-    if 'minutes' in data:
+    if 'minutes' in data and data['minutes'] not in (None, 0):
         n = data['minutes']
         if type(n) is not int or not 1 <= n <= 1440:
             raise ValueError('مدت نامعتبر است')
@@ -89,30 +127,96 @@ def error(message, status=400):
     return JsonResponse({'detail': message}, status=status)
 
 
+_FIELDS = ['personal_lane', 'status', 'planned_date', 'planned_time', 'estimate_minutes', 'updated_at']
+
+
+def _open(me, ids):
+    return (Task.objects.filter(assignee=me, project_id__in=ids, status__in=[Task.TODO, Task.DOING])
+            .select_related('project'))
+
+
 @admin_only
 @never_cache
 @require_http_methods(['GET', 'PATCH'])
 def board(request):
     ctx = context(request)
-    me, _, _, ids = ctx
-    qs = Task.objects.filter(assignee=me, project_id__in=ids, status__in=[Task.TODO, Task.DOING])
+    me, private, _, ids = ctx
+    pid = private.pk if private else None
+    qs = _open(me, ids)
     if request.method == 'GET':
-        return JsonResponse(dict(**options(request, ctx), tasks=[card(t) for t in numbered(qs.order_by('-id'))]))
+        rows = numbered(qs.order_by('planned_date', '-id'))
+        cols = [dict(id=c.pk, lane=c.lane, title=c.title, color=c.color)
+                for c in PersonalColumn.objects.filter(user=request.user)]
+        lanes = {c['lane'] for c in cols}
+        tasks = []
+        for t in rows:
+            if lane(t) == 'event':
+                continue
+            c = card(t, pid)
+            if is_custom(c['lane']) and c['lane'] not in lanes:   # ستونِ حذف‌شده → «برای انجام»
+                c['lane'] = 'todo'
+            tasks.append(c)
+        return JsonResponse(dict(**options(request, ctx), tasks=tasks, columns=cols, colors=PersonalColumn.COLORS))
     data = _body(request)
     if not isinstance(data, dict) or type(data.get('id')) is not int:
         return error('شناسه نامعتبر است')
     with transaction.atomic():
         t = qs.select_for_update().filter(pk=data['id']).first()
         if not t or data.get('version') != t.updated_at.isoformat():
-            return error('تسک تغییر کرده است. دوباره بررسی کنید.', 409)
+            return error('این کار جای دیگری تغییر کرده؛ بورد تازه شد.', 409)
         before = history.snapshot(t)
+        if is_custom(data.get('lane')) and not PersonalColumn.objects.filter(
+                user=request.user, pk=int(data['lane'][1:])).exists():
+            return error('ستون پیدا نشد', 404)
         try:
-            change(t, data)
+            change(t, data, move=True)
         except ValueError as exc:
             return error(str(exc))
-        t.save(update_fields=['personal_lane', 'status', 'planned_date', 'planned_time', 'estimate_minutes', 'updated_at'])
+        t.save(update_fields=_FIELDS)
         history.record(t, history.TaskHistory.UPDATED, request.user, history.diff(t, before))
-        return JsonResponse(card(numbered([t])[0]))
+        return JsonResponse(card(numbered([t])[0], pid))
+
+
+@admin_only
+@require_http_methods(['POST', 'PATCH', 'DELETE'])
+def columns(request):
+    """ستون‌های سفارشیِ بورد: POST {title,color} · PATCH {id,title?,color?,order?: [ids]} · DELETE {id}.
+    حذفِ ستون کارهایش را به «برای انجام» برمی‌گرداند."""
+    context(request)
+    data = _body(request)
+    if not isinstance(data, dict):
+        return error('دادهٔ نامعتبر')
+    mine = PersonalColumn.objects.filter(user=request.user)
+    if request.method == 'PATCH' and isinstance(data.get('order'), list):
+        for i, cid in enumerate(data['order']):
+            if type(cid) is int:
+                mine.filter(pk=cid).update(order=i)
+        return JsonResponse({'ok': True})
+    color = data.get('color')
+    if color is not None and color not in PersonalColumn.COLORS:
+        return error('رنگ نامعتبر است')
+    title = data.get('title')
+    if title is not None and (not isinstance(title, str) or not 0 < len(title.strip()) <= 60):
+        return error('عنوانِ ستون باید ۱ تا ۶۰ نویسه باشد')
+    if request.method == 'POST':
+        if not title:
+            return error('عنوان لازم است')
+        c = PersonalColumn.objects.create(user=request.user, title=title.strip(), color=color or 'violet',
+                                          order=mine.count())
+        return JsonResponse(dict(id=c.pk, lane=c.lane, title=c.title, color=c.color), status=201)
+    c = mine.filter(pk=data.get('id') if type(data.get('id')) is int else 0).first()
+    if not c:
+        return error('ستون پیدا نشد', 404)
+    if request.method == 'DELETE':
+        Task.objects.filter(assignee__user=request.user, personal_lane=c.lane).update(personal_lane=None)
+        c.delete()
+        return JsonResponse({'ok': True})
+    if title:
+        c.title = title.strip()
+    if color:
+        c.color = color
+    c.save()
+    return JsonResponse(dict(id=c.pk, lane=c.lane, title=c.title, color=c.color))
 
 
 @admin_only
@@ -134,6 +238,9 @@ def capture(request):
     title = data.get('title')
     if not isinstance(title, str) or not 0 < len(title.strip()) <= 255:
         return error('عنوان باید بین ۱ تا ۲۵۵ نویسه باشد')
+    if is_custom(data.get('lane')) and not PersonalColumn.objects.filter(
+            user=request.user, pk=int(data['lane'][1:])).exists():
+        return error('ستون پیدا نشد', 404)
     project = Project.objects.filter(pk=project_id, pk__in=ids).first()
     if not project or (project != private and project.status != Project.ACTIVE):
         return error('پروژه در دسترس نیست', 403)
@@ -162,4 +269,5 @@ def capture(request):
         history.record(t, history.TaskHistory.CREATED, request.user)
         receipt.task_id = t.pk
         receipt.save(update_fields=['task_id'])
-    return JsonResponse({'id': t.pk, 'task': card(t)}, status=201)
+    t = Task.objects.select_related('project').get(pk=t.pk)
+    return JsonResponse({'id': t.pk, 'task': card(t, private.pk if private else None)}, status=201)

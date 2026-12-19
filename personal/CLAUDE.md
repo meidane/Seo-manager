@@ -1,15 +1,28 @@
 # personal/ — فضای شخصیِ خصوصی (فقط یوزرِ admin)
 
-یک بورد در `static/js/personal-board.js`؛ فیلتر پروژه در مرورگر، برنامه روزانه با planned_date/time و estimate_minutes؛ تاریخ کارهای قدیمی خودکار تغییر نمی‌کند. تقویم مشترک در details و هنگام بازشدن لود می‌شود.
-MCP با اجراکننده admin و عضویت فعال: tasks_query(board=true, lane=todo|doing|future|idea)، tasks_save با board=true داخل ردیف، project=personal یا پروژه عادی، time=HH:MM، planned و estimate. ابتدا dry_run. فیلتر بورد در update_where و delete مجاز نیست.
-PWA: /personal/quick/، Alt+Q، اولین بار آنلاین؛ صف IndexedDB با شناسه حساب/سازمان/همکار و رسید سرور. روی دستگاه مشترک دادهٔ ارسال‌نشده در مرورگر می‌ماند.
+## بالای صفحه = بوردِ کانبان (`static/js/personal-board.js` + API `personal/board.py`)
+ستون‌ها (خواستِ کاربر، چیزِ دیگری اضافه نکن): **امروز** (برنامهٔ ساعت‌به‌ساعت: کار را روی یک ساعت بینداز، لبهٔ پایینِ
+بلوک را بکش = مدت، ‹ › روزِ دیگر) · **در حال انجام** · **برای انجام** · **عقب‌افتاده** (تاریخِ گذشته، فقط مبدأ) ·
+**آینده** · **ایده** · ستون‌های **سفارشیِ کاربر** (`PersonalColumn`، «＋ ستون جدید»، تسک: `Task.personal_lane='c<id>'`).
+- کلیک روی کارت = **مودالِ اصلیِ تسک** (`openTask`)؛ چک‌باکس = `.st-check` سراسری. هیچ مودال/دیالوگِ جدایی برای تسک نساز.
+- افزودن = «＋ کار جدید» بالای هر ستون (نه نوار/صفحهٔ جدا): ‎@پروژه، ‎1:30/‎45د/‎2ساعت، چند خط = چند کار، «فرم کامل» =
+  `openTask(null, prefill)`. کلیک روی یک ساعتِ خالی = افزودن در همان ساعت. کلیدِ N. میان‌برِ PWA = `/personal/?add=1`.
+  **صفحهٔ جدای `/personal/quick/` + iframe + صفِ IndexedDB حذف شد** (کاربر نمی‌خواست).
+- کارِ امروز فقط در ستونِ «امروز» است؛ امروزی‌ِ بی‌مدت با ساعتِ پیش‌فرضِ ۰۸:۰۰ = «بدون ساعت» (لیستِ بالای جدولِ ساعتی).
+- انداختن روی ستونِ عادی تاریخِ امروز/گذشته را پاک می‌کند (وگرنه دوباره عقب‌افتاده می‌شود)؛ «در حال انجام» با بردن به
+  برنامهٔ روز پایین نمی‌آید (`board.move_lane`).
+- **رویدادها** (تولد/یادآورِ سالانه: `personal_lane='event'` یا عنوانِ شروع‌شده با 🎂) در بورد نیستند، فقط تقویم.
+- رنگِ ستون = نامِ متغیرِ CSS (`PersonalColumn.COLORS`)، سرستون = `color-mix(var(--c) 80%, var(--solid-shade))`.
+- MCP: `tasks_query(board=true, lane=todo|doing|future|idea)`، `tasks_save` با board=true (`LANES/lane/set_lane/clock` از board.py).
+- API: GET/PATCH `api/board/` (PATCH با version)، `api/columns/` (POST/PATCH/DELETE)، `api/capture/` (owner + UUID، تکرار امن).
+  تست: `python manage.py test personal`.
 
 ## تقویم ماهانه
-`templates/personal/index.html` پارشالِ `calendarapp/_calendar.html` را include می‌کند
-با `cal_fixed_assignee=<id همکارِ خودم>`، `cal_undated_default=True`، `cal_quick_add=True`،
+**زیرِ بورد، همیشه باز** (نه details). `templates/personal/index.html` پارشالِ `calendarapp/_calendar.html` را include می‌کند
+با `cal_fixed_assignee=<id همکارِ خودم>`، `cal_undated_default=False` (بی‌تاریخ‌ها در بورداند)، `cal_quick_add=True`،
 `cal_personal=True`. یعنی:
 - تقویم فیکس روی خودِ کاربر است (فیلترِ همکار مخفی).
-- پنلِ **«تسک‌های بدون تاریخ»** باز است = **جایگزینِ اینباکسِ قبلی** (هر تسکِ بی‌تاریخِ من).
+- پنلِ «تسک‌های بدون تاریخ» بسته است (با دکمه باز می‌شود).
 - فیلدِ **افزودنِ سریع** روشن است و تسکِ سریع در **پروژهٔ شخصی** ساخته می‌شود
   (`calendar_quick_add` با `personal=1` → `personal.api._create_personal_task`).
 - تاریخ‌دارکردن با **درگِ** آیتمِ بدون‌تاریخ روی یک روز.
@@ -75,4 +88,3 @@ re-initِ بقیه). API: `note_add` (POST)، `note_edit` (PATCH/DELETE)، اس�
 `templates/personal/index.html` · `static/js/personal.js` · استایل: بلوکِ «فضای شخصی» ته
 `static/css/style.css` (+ استایلِ inlineِ باکسِ یادداشت در index.html).
 
-بورد /personal/api/board/ فقط admin و مسئول خودش. PATCH با version. ثبت /personal/api/capture/ با owner و UUID یکتا، تکرار امن. تست python manage.py test personal.

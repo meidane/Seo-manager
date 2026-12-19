@@ -1,188 +1,402 @@
-﻿(() => {
+﻿/* بوردِ فضای شخصی (/personal/) — API: personal/board.py
+   ستون‌ها (به همین ترتیب):
+     day    = امروز، ساعت‌به‌ساعت (planned_date + planned_time + estimate_minutes): کار را روی یک ساعت بینداز،
+              لبهٔ پایینِ بلوک را بکش تا مدتش عوض شود، ‹ › برای برنامه‌ریزیِ روزهای دیگر.
+     doing  = در حال انجام (status=doing) · todo = برای انجام (personal_lane خالی)
+     late   = عقب‌افتاده (برای انجام/آینده/سفارشی با تاریخِ گذشته) — فقط مبدأ؛ چیزی رویش نمی‌افتد
+     future = آینده · idea = ایده · c<id> = ستون‌های سفارشیِ خودِ کاربر (PersonalColumn؛ «＋ ستون جدید»)
+   کارِ امروز فقط در ستونِ «امروز» است (تکراری نمی‌شود)، جز «در حال انجام».
+   کلیک روی کارت/بلوک = مودالِ اصلیِ تسک (openTask)؛ چک‌باکس = همان .st-check سراسریِ tasks.js.
+   افزودن: «＋ کار جدید» بالای هر ستون؛ ‎@پروژه و ‎1:30 / ‎45د / ‎2ساعت از متن خوانده می‌شود؛ چند خط = چند کار.
+   ‎/personal/?add=1 (میان‌برِ PWA) و کلیدِ N افزودنِ «برای انجام» را باز می‌کنند. */
+(() => {
   'use strict';
-  const root = document.querySelector('#my-board');
+  const root = document.getElementById('my-board');
   if (!root) return;
-  const $ = s => root.querySelector(s);
-  const api = '/personal/api/board/';
-  const lanes = {day:'امروز',doing:'در حال انجام',todo:'برای انجام',future:'آینده',idea:'ایده'};
-  const fa = n => String(n).replace(/\d/g, d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
-  const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const clock = n => [Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':');
-  const start = t => +t.time.slice(0,2)*60 + +t.time.slice(3);
-  const formatDay = d => new Intl.DateTimeFormat('fa-IR',{weekday:'short',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(d));
-  let data, day, seq=0, drag, focusTask, busy=false;
-  const list = k => $(`[data-lane="${k}"] .pb-list`);
-  const get = id => data.tasks.find(t=>t.id===+id);
-  const filter = $('#pb-project');
-  function init() {
-    const opts = data.projects.map(([id,n])=>`<option value="${id}">${esc(n)}</option>`).join('');
-    filter.innerHTML = '<option value="">همه پروژه‌ها</option>'+opts;
-    const active = data.projects.filter(p=>p[2]).map(([id,n])=>`<option value="${id}">${esc(n)}</option>`).join('');
-    $('.pb-grid').innerHTML = Object.entries(lanes).map(([k,label])=>`
-      <section data-lane="${k}">
-        <header><b>${label}</b><span></span></header>
-        <form><select name="project" aria-label="پروژه">${active}</select>
-        ${k==='day'?'<input aria-label="ساعت" type="time" required name="time" value="09:00">':''}
-        <div><input name="title" placeholder="افزودن تسک…" maxlength="255" autocomplete="off" required><button aria-label="ثبت">＋</button></div></form>
-        ${k==='day'?'<nav><button data-step="-1">→</button><button data-step="0"></button><button data-step="1">←</button></nav>':''}
-        <div class="pb-list"></div>
-      </section>`).join('');
-    choose();
+  const API = '/personal/api/board/';
+  const $ = (s) => root.querySelector(s);
+  const FA = '۰۱۲۳۴۵۶۷۸۹';
+  const fa = (v) => String(v).replace(/\d/g, (d) => FA[d]);
+  const en = (v) => String(v).replace(/[۰-۹]/g, (d) => FA.indexOf(d));
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const icon = (n) => (window.App && App.icon ? App.icon(n) : '');
+  const pad = (n) => String(n).padStart(2, '0');
+  const clock = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+  const toMin = (t) => (t ? +t.slice(0, 2) * 60 + +t.slice(3, 5) : 480);
+  const dur = (t) => t.minutes || 60;
+  const hm = (m) => fa(`${Math.floor(m / 60)}:${pad(m % 60)}`);
+  // ساعتِ پیش‌فرضِ مدل ۰۸:۰۰ است؛ کارِ امروزیِ بی‌مدت با همین ساعت یعنی «هنوز ساعت ندارد»
+  const unscheduled = (t) => t.time === '08:00' && !t.minutes;
+  const norm = (s) => String(s || '').toLowerCase().replace(/[‌\s_-]+/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+  const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const fmt = (iso, o) => new Intl.DateTimeFormat('fa-IR-u-ca-persian', Object.assign({ timeZone: 'UTC' }, o)).format(new Date(iso + 'T12:00:00Z'));
+  const jalaliNum = (iso) => new Intl.DateTimeFormat('fa-IR-u-ca-persian-nu-latn', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date(iso + 'T12:00:00Z')).replace(/[^\d/]/g, '');
+  const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
+  const HOUR = 52, PX = HOUR / 60, SNAP = 15;
+  const FIXED = [
+    { k: 'day', label: 'امروز', color: 'primary' },
+    { k: 'doing', label: 'در حال انجام', color: 'info' },
+    { k: 'todo', label: 'برای انجام', color: 'success' },
+    { k: 'late', label: 'عقب‌افتاده', color: 'danger' },
+    { k: 'future', label: 'آینده', color: 'violet' },
+    { k: 'idea', label: 'ایده', color: 'pink' },
+  ];
+  let data = null, day = null, active = 'day', seq = 0, drag = null, grabY = 0, scrolled = false;
+  let addCol = null, addAt = null, addText = '';   // فرمِ افزودنِ بازِ یک ستون
+
+  const T = () => data.today;
+  const cols = () => FIXED.concat((data.columns || []).map((c) => ({ k: c.lane, label: c.title, color: c.color, custom: c })));
+  function laneOf(t) {
+    if (t.status === 'doing') return 'doing';
+    const l = t.lane && t.lane !== 'todo' ? t.lane : 'todo';
+    if (l !== 'idea' && t.date && t.date < T()) return 'late';
+    return l;
   }
-  function choose() {
-    root.querySelectorAll('form select').forEach(el=>{
-      const id = filter.value || data.personal;
-      if ([...el.options].some(o=>+o.value===+id)) el.value=id;
-      else el.selectedIndex=-1;
-      el.required=true;
+  function visible() {
+    const pid = +$('[data-pk-project]').value || 0;
+    const q = norm($('[data-pk-search]').value);
+    return data.tasks.filter((t) => (!pid || t.project === pid) && (!q || norm(t.title + t.project_name).includes(q)));
+  }
+
+  // ── کارت ──
+  const check = (t) => `<button type="button" class="st-check st-${t.status}" data-id="${t.id}" data-status="${t.status}" aria-label="تکمیل"><svg class="st-chk-ic" viewBox="0 0 448 512" aria-hidden="true"><path fill="currentColor" d="M438.6 105.4c12.5 12.5 12.5 32.8 0 45.3l-256 256c-12.5 12.5-32.8 12.5-45.3 0l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0L160 338.7 393.4 105.4c12.5-12.5 32.8-12.5 45.3 0z"/></svg></button>`;
+  const pc = (t) => (t.color ? `rgb(${t.color})` : 'var(--slate)');
+  function cardHtml(t) {
+    const meta = [];
+    if (t.project_name) meta.push(`<span class="pk-tag pk-tag-p" style="--pc:${pc(t)}">${esc(t.project_name)}</span>`);
+    if (t.date && t.date < T()) meta.push(`<span class="pk-tag pk-tag-bad">${esc(fmt(t.date, { day: 'numeric', month: 'short' }))}</span>`);
+    else if (t.date === T()) meta.push(`<span class="pk-tag">امروز${unscheduled(t) ? '' : ' ' + fa(t.time)}</span>`);
+    else if (t.date) meta.push(`<span class="pk-tag">${esc(fmt(t.date, { day: 'numeric', month: 'short' }))}</span>`);
+    if (t.minutes) meta.push(`<span class="pk-tag">${hm(t.minutes)}</span>`);
+    if (t.late) meta.push(`<span class="pk-tag pk-tag-bad">مهلت گذشته</span>`);
+    return `<article class="pk-card" data-id="${t.id}" draggable="true">${check(t)}
+      <div class="pk-body"><div class="pk-title">${esc(t.title)}</div>${meta.length ? `<div class="pk-meta">${meta.join('')}</div>` : ''}</div></article>`;
+  }
+
+  // ── افزودنِ درونِ ستون ──
+  function addHtml(k) {
+    if (k === 'late') return '';
+    if (addCol !== k) return `<button type="button" class="pk-addbtn" data-add="${k}">${icon('plus')} کار جدید</button>`;
+    const ph = k === 'day' ? `کار برای ساعتِ ${fa(clock(addAt ?? nextFree()))}…` : 'عنوانِ کار… (Enter)';
+    return `<form class="pk-addf" data-addf="${k}" autocomplete="off">
+      <textarea rows="2" data-addtext placeholder="${ph}" title="‎@پروژه = پروژه · ‎1:30 یا ‎45د = مدت · هر خط یک کار">${esc(addText)}</textarea>
+      <div class="pk-addf-b"><button type="submit" class="btn btn-p btn-sm">افزودن</button><button type="button" class="btn btn-sm" data-add-cancel>انصراف</button>
+      <button type="button" class="pk-addf-more" data-add-more>فرم کامل</button></div></form>`;
+  }
+
+  // ── امروز (ساعت‌به‌ساعت) ──
+  function dayBody(list) {
+    const loose = list.filter((t) => t.date === day && unscheduled(t));
+    const slots = list.filter((t) => t.date === day && !unscheduled(t)).sort((a, b) => toMin(a.time) - toMin(b.time) || dur(b) - dur(a));
+    const tracks = [];
+    const placed = slots.map((t) => {
+      const s = toMin(t.time), e = s + dur(t);
+      let k = tracks.findIndex((end) => end <= s);
+      if (k < 0) k = tracks.length;
+      tracks[k] = e;
+      return { t, s, e, k };
+    });
+    placed.forEach((p) => { p.n = Math.max(...placed.filter((q) => q.s < p.e && p.s < q.e).map((q) => q.k)) + 1; });
+    const hours = Array.from({ length: 24 }, (_, h) => `<div class="pk-hr" data-hour="${h}" style="top:${h * HOUR}px"><span>${fa(pad(h))}:۰۰</span></div>`).join('');
+    const blocks = placed.map(({ t, s, k, n }) => {
+      const h = Math.max(22, dur(t) * PX - 3);
+      // ≤۲ کارِ هم‌زمان کنارِ هم؛ بیشتر → آبشاری (هر کدام کمی جلوتر، تا عنوان‌ها خوانا بمانند)
+      const pos = n <= 2 ? `inset-inline-start:calc((100% - 46px) / ${n} * ${k});width:calc((100% - 46px) / ${n} - 3px)`
+        : `inset-inline-start:${k * 16}px;width:calc(100% - 46px - ${(n - 1) * 16}px);z-index:${2 + k}`;
+      return `<div class="pk-blk${t.status === 'doing' ? ' is-doing' : ''}${h < 44 ? ' is-short' : ''}" data-id="${t.id}" draggable="true" style="top:${s * PX + 1}px;height:${h}px;${pos};--pc:${pc(t)}">
+        <b>${esc(t.title)}</b><small>${fa(clock(s))} تا ${fa(clock(Math.min(1440, s + dur(t))))}</small><i class="pk-rs" title="بکش تا مدت عوض شود"></i></div>`;
+    }).join('');
+    return (loose.length ? `<div class="pk-loose"><div class="pk-loose-h">بدون ساعت · روی یک ساعت بکش</div>${loose.map(cardHtml).join('')}</div>` : '')
+      + `<div class="pk-list pk-day-scroll"><div class="pk-tl" style="height:${24 * HOUR}px">${hours}${day === T() ? `<div class="pk-now" style="top:${nowMin() * PX}px"></div>` : ''}${blocks}</div></div>`;
+  }
+  function dayHead(list) {
+    const total = list.filter((t) => t.date === day && !unscheduled(t)).reduce((a, t) => a + dur(t), 0);
+    const name = day === T() ? 'امروز' : day === addDays(T(), 1) ? 'فردا' : fmt(day, { weekday: 'long' });
+    return `<header class="pk-col-h"><b>${esc(name)}</b><small>${esc(fmt(day, { day: 'numeric', month: 'long' }))}${total ? ' · ' + hm(total) + ' برنامه' : ''}</small>
+      <span class="pk-nav"><button type="button" data-step="-1" title="روزِ قبل">‹</button>${day !== T() ? '<button type="button" data-step="0">امروز</button>' : ''}<button type="button" data-step="1" title="روزِ بعد">›</button></span></header>`;
+  }
+
+  function render() {
+    if (!data) return;
+    const list = visible(), all = cols();
+    const groups = Object.fromEntries(all.map((c) => [c.k, []]));
+    list.forEach((t) => {
+      const l = laneOf(t);
+      if (l !== 'doing' && t.date === T()) return;
+      (groups[l] || groups.todo).push(t);
+    });
+    const order = (a, b) => (a.date || '9999').localeCompare(b.date || '9999') || b.id - a.id;
+    Object.values(groups).forEach((g) => g.sort(order));
+    groups.day = list.filter((t) => t.date === day);
+    $('[data-pk-count]').textContent = fa(list.length);
+    if (!all.some((c) => c.k === active)) active = 'day';
+
+    $('[data-pk-tabs]').innerHTML = all.map((c) => `<button type="button" data-tab="${c.k}" class="${c.k === active ? 'on' : ''}" style="--c:var(--${c.color})">${esc(c.label)}<span>${fa(groups[c.k].length)}</span></button>`).join('')
+      + `<button type="button" class="pk-tab-add" data-col-new title="ستون جدید">${icon('plus')}</button>`;
+    const box = $('[data-pk-cols]');
+    const keep = box.querySelector('.pk-day-scroll')?.scrollTop;
+    const focusAdd = document.activeElement && document.activeElement.matches('[data-addtext]');
+    box.style.setProperty('--pk-n', all.length - 1);
+    box.innerHTML = all.map((c) => {
+      const on = c.k === active ? ' on' : '';
+      const head = c.k === 'day' ? dayHead(list)
+        : `<header class="pk-col-h"><b>${esc(c.label)}</b><span class="pk-count">${fa(groups[c.k].length)}</span>
+           ${c.custom ? `<button type="button" class="pk-col-menu" data-col-edit="${c.custom.id}" title="ویرایشِ ستون">${icon('more')}</button>` : ''}</header>`;
+      const body = c.k === 'day' ? dayBody(list)
+        : `<div class="pk-list">${groups[c.k].map(cardHtml).join('') || '<p class="pk-empty">خالی</p>'}</div>`;
+      return `<section class="pk-col pk-col-${c.custom ? 'custom' : c.k}${on}" data-col="${c.k}" style="--c:var(--${c.color})">${head}${addHtml(c.k)}${body}</section>`;
+    }).join('') + `<button type="button" class="pk-col-new" data-col-new>${icon('plus')} ستون جدید</button>`;
+    const sc = box.querySelector('.pk-day-scroll');
+    if (sc) sc.scrollTop = keep != null && scrolled ? keep : Math.max(0, ((day === T() ? Math.floor(nowMin() / 60) : 9) - 1) * HOUR);
+    scrolled = true;
+    if (addCol) { const ta = box.querySelector('[data-addtext]'); if (ta && (focusAdd || !ta.dataset.seen)) { ta.dataset.seen = 1; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } }
+  }
+
+  // ── داده ──
+  async function load() {
+    const n = ++seq;
+    try {
+      const next = await App.fetchJSON(API);
+      if (n !== seq) return;
+      const first = !data;
+      data = next;
+      if (first) { day = data.today; init(); }
+      render();
+    } catch (_) { if (!data) $('[data-pk-cols]').innerHTML = '<div class="pk-loading">دریافتِ کارها ناموفق بود.</div>'; }
+  }
+  const refreshCal = () => { if (window.Calendar && Calendar.any && Calendar.any()) Calendar.refreshAll(); };
+  function upsert(c) { const i = data.tasks.findIndex((t) => t.id === c.id); if (i >= 0) data.tasks[i] = c; else data.tasks.unshift(c); }
+  let chain = Promise.resolve();
+  function patch(t, fields) {
+    // خوش‌بینانه: فوراً نشان بده، بعد سرور (پشتِ سرِ هم تا version قاطی نشود)؛ خطا → بارگذاریِ دوباره
+    if ('date' in fields) t.date = fields.date;
+    if (fields.time) t.time = fields.time;
+    if (fields.minutes) t.minutes = fields.minutes;
+    if (fields.lane === 'doing') t.status = 'doing';
+    else if (fields.lane) { if (fields.lane !== 'todo') t.status = 'todo'; t.lane = fields.lane; }
+    render();
+    chain = chain.then(async () => {
+      const cur = data.tasks.find((x) => x.id === t.id);
+      try { upsert(await App.fetchJSON(API, { method: 'PATCH', body: Object.assign({ id: t.id, version: cur ? cur.version : t.version }, fields) })); render(); refreshCal(); }
+      catch (_) { await load(); }
     });
   }
-  function render() {
-    const query=$('#pb-search').value.trim().toLowerCase();
-    const rows=data.tasks.filter(t=>(!filter.value || t.project===+filter.value) && t.title.toLowerCase().includes(query));
-    $('#pb-total').textContent=fa(rows.length)+' کار باز';
-    for (const k of Object.keys(lanes)) {
-      const col=list(k), section=col.parentNode;
-      if (k==='day') {
-        const slots=rows.filter(t=>t.date===day).sort((a,b)=>start(a)-start(b));
-        section.querySelector('header b').textContent=day===data.today?'امروز':'برنامه روز';
-        section.querySelector('header span').textContent=fa(clock(slots.reduce((a,t)=>a+(t.minutes||60),0)))+' ساعت';
-        $('[data-step="0"]').textContent=formatDay(day);
-        const tracks=[];
-        const blocks=slots.map(t=>{
-          const m=start(t), duration=t.minutes||60;
-          let track=tracks.findIndex(end=>end<=m);
-          if(track<0) track=tracks.length;
-          tracks[track]=m+duration;
-          return `<article class="pb-slot" draggable="true" data-id="${t.id}" style="top:${m*1.2}px;height:${Math.max(18,duration*1.2)}px;--track:${track}" title="${esc(t.title)} · ${fa(duration)} دقیقه">
-            <button data-edit>${esc(t.title)}</button><small>${fa(t.time)} · ${fa(duration)} دقیقه</small><i title="تغییر مدت"></i></article>`;
-        });
-        col.innerHTML=`<div class="pb-hours" style="--tracks:${tracks.length||1};min-width:${Math.max(1,tracks.length)*116+44}px;height:${Math.max(1440,...tracks)*1.2}px">`+
-          Array.from({length:24},(_,i)=>`<button data-hour="${i}" style="top:${i*72}px">${fa(clock(i*60))}</button>`).join('')+blocks.join('')+'</div>';
-        continue;
-      }
-      const items=rows.filter(t=>t.lane===k);
-      section.querySelector('header span').textContent=fa(items.length);
-      col.innerHTML=items.map(t=>`<article data-id="${t.id}" draggable="true">
-        <div><button data-done title="اتمام" aria-label="اتمام">✓</button><button data-open>${esc(t.title)}</button><button data-edit title="زمان و ستون">${t.date?fa(t.label.slice(5)):'＋ زمان'}</button></div>
-        ${t.late?'<small class="pb-late">مهلت تحویل گذشته</small>':''}</article>`).join('')||'<p>تسکی نیست</p>';
+  function dropOnLane(t, lane) {
+    if (laneOf(t) === lane && t.date !== T()) return;
+    const f = { lane };
+    if (t.date && t.date <= T() && !t.recurring) f.date = null;   // وگرنه دوباره «عقب‌افتاده»/امروزی می‌شود
+    patch(t, f);
+  }
+
+  // ── افزودن ──
+  function findProject(token) {
+    const key = norm(token);
+    if (!key) return null;
+    const ps = data.projects.filter((p) => p[2]);
+    return ps.find((p) => norm(p[1]) === key) || ps.find((p) => norm(p[1]).startsWith(key))
+      || ps.find((p) => norm(p[3]).startsWith(key)) || ps.find((p) => norm(p[1]).includes(key)) || null;
+  }
+  function parseLine(line) {
+    const words = line.split(/\s+/).filter(Boolean), keep = [];
+    let project = null, minutes = 0;
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i], e = en(w), nx = en(words[i + 1] || '');
+      let m;
+      if (!project && w.startsWith('@') && (project = findProject(w.slice(1)))) continue;
+      if (!minutes && (m = e.match(/^(\d{1,2}):(\d{2})$/))) { minutes = +m[1] * 60 + +m[2]; continue; }
+      if (!minutes && (m = e.match(/^(\d+(?:\.\d+)?)(ساعت|h)$/))) { minutes = Math.round(+m[1] * 60); continue; }
+      if (!minutes && (m = e.match(/^(\d+)(دقیقه|د|m|min)$/))) { minutes = +m[1]; continue; }
+      if (!minutes && /^\d+(\.\d+)?$/.test(e) && /^(ساعت|دقیقه)$/.test(nx)) { minutes = Math.round(+e * (nx === 'ساعت' ? 60 : 1)); i++; continue; }
+      keep.push(w);
     }
+    return { title: keep.join(' '), project, minutes: minutes > 0 && minutes <= 1440 ? minutes : 0 };
   }
-  async function load() {
-    const n=++seq;
-    try {
-      const next=await App.fetchJSON(api);
-      if(n!==seq) return;
-      if(data && data.owner!==next.owner){location.reload();return;}
-      const first=!data;
-      if(first || day===data.today) day=next.today;
-      data=next;
-      if(first) init();
-      render();
-      if(first) list('day').scrollTop=7*72;
-    } catch { $('#pb-total').textContent='دریافت ناموفق'; }
+  const defaultProject = () => +$('[data-pk-project]').value || data.personal;
+  function nextFree() {
+    const busy = data.tasks.filter((t) => t.date === day && !unscheduled(t)).map((t) => [toMin(t.time), toMin(t.time) + dur(t)]);
+    let m = day === T() ? Math.ceil(nowMin() / 60) * 60 : 540;
+    for (let g = 0; g < 48 && busy.some(([s, e]) => m < e && s < m + 60); g++) m += 30;
+    return Math.min(m, 1380);
   }
-  function changed(t) {
-    ++seq;
-    if(get(t.id)) Object.assign(get(t.id),t); else data.tasks.unshift(t);
-    render();
-    if(document.querySelector('#pb-calendar')?.open) window.Calendar?.refreshAll();
-  }
-  async function patch(t,fields) {
-    if(busy) return;
-    busy=true;
-    try {
-      changed(await App.fetchJSON(api,{method:'PATCH',body:{id:t.id,version:t.version,...fields}}));
-      if(fields.date===day || fields.minutes){
-        const slot=root.querySelector('.pb-slot[data-id="'+t.id+'"]');
-        if(slot) slot.scrollIntoView({block:'nearest',inline:'nearest'});
+  function openAdd(k, at) { addCol = k; addAt = at ?? null; addText = ''; setActive(k); render(); }
+  function closeAdd() { addCol = null; addAt = null; addText = ''; render(); }
+  async function submitAdd(form) {
+    const ta = form.querySelector('[data-addtext]');
+    const ls = ta.value.split('\n').map((l) => l.trim()).filter(Boolean).map(parseLine).filter((x) => x.title);
+    if (!ls.length) { ta.focus(); return; }
+    const k = form.dataset.addf;
+    form.classList.add('is-busy');
+    let ok = 0;
+    for (const l of ls) {
+      const body = { title: l.title, project: l.project ? l.project[0] : defaultProject(), owner: data.owner, key: crypto.randomUUID() };
+      if (k === 'day') { body.date = day; body.time = clock(addAt ?? nextFree()); body.minutes = l.minutes || 60; addAt = null; }
+      else {
+        if (k === 'doing') body.lane = 'doing'; else if (k !== 'todo') body.lane = k;
+        if (l.minutes) body.minutes = l.minutes;
       }
-      return true;
-    } catch { await load(); return false; }
-    finally {busy=false;}
+      try {
+        const r = await App.fetchJSON('/personal/api/capture/', { method: 'POST', body });
+        if (r.task) {
+          upsert(r.task);
+          if (k === 'doing' && r.task.status !== 'doing') patch(data.tasks.find((x) => x.id === r.task.id), { lane: 'doing' });
+        }
+        ok++;
+      } catch (_) { break; }
+    }
+    addText = ta.value.split('\n').filter((x) => x.trim()).slice(ok).join('\n');
+    form.classList.remove('is-busy');
+    if (ok) { App.toast(ok > 1 ? `${fa(ok)} کار ثبت شد` : 'ثبت شد', 'ok'); refreshCal(); }
+    render();
   }
-  filter.onchange=()=>{choose();render();};
-  $('#pb-search').oninput=()=>data&&render();
-  $('#pb-refresh').onclick=load;
-  root.addEventListener('submit',async e=>{
-    e.preventDefault();
-    const form=e.target, f=form.elements;
-    if(form.id==='pb-editor'){
-      if(await patch(focusTask,{lane:f.lane.value,date:f.date.value,time:f.time.value,minutes:+f.minutes.value})) $('#pb-dialog').close();
+  function setActive(k) {
+    active = k;
+    root.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === k));
+    root.querySelectorAll('[data-col]').forEach((s) => s.classList.toggle('on', s.dataset.col === k));
+  }
+  function init() {
+    $('[data-pk-project]').insertAdjacentHTML('beforeend', data.projects.filter((p) => p[2]).map(([id, n]) =>
+      `<option value="${id}">${esc(id === data.personal ? 'شخصی' : n)}</option>`).join(''));
+    if (new URLSearchParams(location.search).has('add')) { addCol = 'todo'; active = 'todo'; setTimeout(() => $('[data-addf]')?.scrollIntoView({ block: 'center' }), 60); }
+  }
+
+  // ── ستونِ سفارشی (افزودن/ویرایش/حذف) ──
+  function editColumn(c) {
+    const colors = data.colors || ['violet'];
+    const cur = c ? c.color : colors[(data.columns || []).length % colors.length];
+    App.openModal(`<div class="modal-h"><h3>${c ? 'ویرایشِ ستون' : 'ستونِ جدید'}</h3><button type="button" class="x" data-x>×</button></div>
+      <div class="modal-b"><label class="pk-ce-l">نام<input class="input" id="pk-ce-title" maxlength="60" value="${esc(c ? c.title : '')}" placeholder="مثلاً: منتظرِ دیگران"></label>
+      <div class="pk-ce-l">رنگ<div class="pk-swatches">${colors.map((k) => `<button type="button" data-sw="${k}" class="${k === cur ? 'on' : ''}" style="--c:var(--${k})" aria-label="${k}"></button>`).join('')}</div></div></div>
+      <div class="modal-f">${c ? '<button type="button" class="btn btn-sm pk-ce-del" id="pk-ce-del">حذفِ ستون</button>' : ''}<span style="flex:1"></span>
+      <button type="button" class="btn" data-x>انصراف</button><button type="button" class="btn btn-p" id="pk-ce-save">${c ? 'ذخیره' : 'ساختن'}</button></div>`);
+    const m = document.getElementById('modal-root');
+    let color = cur;
+    const inp = m.querySelector('#pk-ce-title'); setTimeout(() => inp.focus(), 30);
+    m.querySelectorAll('[data-x]').forEach((b) => (b.onclick = () => App.closeModal()));
+    m.querySelectorAll('[data-sw]').forEach((b) => (b.onclick = () => { color = b.dataset.sw; m.querySelectorAll('[data-sw]').forEach((x) => x.classList.toggle('on', x === b)); }));
+    const save = async () => {
+      const title = inp.value.trim(); if (!title) { inp.focus(); return; }
+      try {
+        const r = await App.fetchJSON('/personal/api/columns/', { method: c ? 'PATCH' : 'POST', body: c ? { id: c.id, title, color } : { title, color } });
+        if (c) Object.assign(c, r); else { data.columns.push(r); active = r.lane; }
+        App.closeModal(); render();
+      } catch (_) {}
+    };
+    m.querySelector('#pk-ce-save').onclick = save;
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
+    const del = m.querySelector('#pk-ce-del');
+    if (del) del.onclick = async () => {
+      if (!(await App.confirm(`ستونِ «${c.title}» حذف شود؟ کارهایش به «برای انجام» برمی‌گردند.`))) return;
+      try { await App.fetchJSON('/personal/api/columns/', { method: 'DELETE', body: { id: c.id } }); App.closeModal(); await load(); } catch (_) {}
+    };
+  }
+
+  // ── رویدادها ──
+  const filter = $('[data-pk-project]'), search = $('[data-pk-search]');
+  filter.onchange = render; search.oninput = render;
+  root.addEventListener('submit', (e) => { const f = e.target.closest('[data-addf]'); if (f) { e.preventDefault(); submitAdd(f); } });
+  root.addEventListener('input', (e) => { if (e.target.matches('[data-addtext]')) { addText = e.target.value; e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 160) + 'px'; } });
+  root.addEventListener('keydown', (e) => {
+    if (!e.target.matches('[data-addtext]')) return;
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitAdd(e.target.form); }
+    if (e.key === 'Escape') { e.preventDefault(); closeAdd(); }
+  });
+  root.addEventListener('click', (e) => {
+    const el = e.target;
+    const tab = el.closest('[data-tab]'); if (tab) { setActive(tab.dataset.tab); return; }
+    if (el.closest('[data-col-new]')) { editColumn(null); return; }
+    const ce = el.closest('[data-col-edit]'); if (ce) { editColumn(data.columns.find((c) => c.id === +ce.dataset.colEdit)); return; }
+    const st = el.closest('[data-step]'); if (st) { day = +st.dataset.step ? addDays(day, +st.dataset.step) : T(); scrolled = false; render(); return; }
+    const ad = el.closest('[data-add]'); if (ad) { openAdd(ad.dataset.add); return; }
+    if (el.closest('[data-add-cancel]')) { closeAdd(); return; }
+    if (el.closest('[data-add-more]')) {
+      const f = el.closest('[data-addf]'), l = parseLine((f.querySelector('[data-addtext]').value.split('\n')[0] || '').trim());
+      const pid = l.project ? l.project[0] : defaultProject();
+      const pre = { title: l.title, project_id: pid };
+      if (pid === data.personal && root.dataset.personalType) pre.type_def = +root.dataset.personalType;
+      if (f.dataset.addf === 'day') pre.planned_date_fa = jalaliNum(day);
+      if (l.minutes) pre.estimate_minutes = l.minutes;
+      closeAdd(); if (window.openTask) window.openTask(null, pre);
       return;
     }
-    const lane=form.closest('section').dataset.lane;
-    if(form.dataset.saving || !f.title.value.trim()) return;
-    const body={title:f.title.value.trim(),project:+f.project.value,owner:data.owner};
-    if(lane==='day') Object.assign(body,{date:day,time:f.time.value,minutes:60}); else body.lane=lane;
-    const sig=JSON.stringify(body);
-    if(sig!==form.dataset.sig){form.dataset.sig=sig;form.dataset.key=crypto.randomUUID();}
-    body.key=form.dataset.key; form.dataset.saving='1'; f.title.readOnly=true;
-    try {
-      const result=await App.fetchJSON('/personal/api/capture/',{method:'POST',body});
-      form.dataset.sig=''; f.title.value='';
-      if(result.task) changed(result.task); else await load();
-      App.toast('ثبت شد','ok');
-    } catch {} finally {delete form.dataset.saving; f.title.readOnly=false;f.title.focus();}
-  });
-  root.addEventListener('click',async e=>{
-    const b=e.target.closest('button');
-    if(!b || !data)return;
-    const t=get(b.closest('article')?.dataset.id);
-    if(b.hasAttribute('data-plan')){
-      $('#pb-editor').elements.date.value=new Intl.DateTimeFormat('fa-IR-u-nu-latn',{timeZone:'UTC'}).format(new Date(day));
-    } else if(b.hasAttribute('data-step')){
-      const step=+b.dataset.step;
-      day=step?new Date(Date.parse(day)+step*86400000).toISOString().slice(0,10):data.today;
-      render();
-    } else if(b.hasAttribute('data-hour')){
-      const f=$('[data-lane="day"] form').elements;
-      f.time.value=clock(+b.dataset.hour*60);f.title.focus();
-    } else if(b.hasAttribute('data-open')) window.openTask(t.id);
-    else if(b.hasAttribute('data-edit')){
-      focusTask=t;
-      const f=$('#pb-editor').elements;
-      $('#pb-dialog b').textContent=t.title;
-      f.lane.value=t.lane;f.time.value=t.time;f.minutes.value=t.minutes||60;f.date.value=t.label||'';
-      $('#pb-dialog').showModal();
-    } else if(b.hasAttribute('data-done')){
-      try {await App.fetchJSON('/tasks/api/'+t.id+'/status/',{method:'PATCH',body:{status:'done'}});await load();window.Calendar?.refreshAll();} catch {}
+    if (el.closest('.pk-rs')) return;
+    if (el.closest('.st-check')) {   // ذخیره با هندلرِ سراسریِ tasks.js؛ اگر سرور رد کرد، کارت برمی‌گردد
+      const c = el.closest('.pk-card, .pk-blk'); if (c) { c.classList.add('is-checking'); setTimeout(() => c.isConnected && c.classList.remove('is-checking'), 2500); }
+      return;
     }
+    const item = el.closest('.pk-card, .pk-blk'); if (item) { if (window.openTask) window.openTask(+item.dataset.id); return; }
+    const hr = el.closest('.pk-hr'); if (hr) openAdd('day', +hr.dataset.hour * 60);   // کلیک روی ساعتِ خالی = افزودن در همان ساعت
   });
-  root.ondragstart=e=>{
-    const a=e.target.closest('article');
-    if(!a)return;
-    drag=get(a.dataset.id); e.dataTransfer.setData('text/plain',drag.title);
+
+  // ── درگ‌ودراپ ──
+  let ghost = null;
+  root.addEventListener('dragstart', (e) => {
+    const c = e.target.closest('.pk-card, .pk-blk'); if (!c) return;
+    drag = data.tasks.find((x) => x.id === +c.dataset.id); if (!drag) return;
+    grabY = c.classList.contains('pk-blk') ? e.clientY - c.getBoundingClientRect().top : 0;
+    e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', drag.title);
+    requestAnimationFrame(() => { c.classList.add('is-drag'); root.classList.add('is-dragging'); });
+  });
+  const endDrag = () => { drag = null; root.classList.remove('is-dragging'); root.querySelectorAll('.is-drag,.is-over').forEach((x) => x.classList.remove('is-drag', 'is-over')); if (ghost) { ghost.remove(); ghost = null; } };
+  root.addEventListener('dragend', endDrag);
+  const slotAt = (e) => {
+    const top = $('.pk-tl').getBoundingClientRect().top;
+    return Math.max(0, Math.min(1440 - SNAP, Math.floor((e.clientY - grabY - top) / PX / SNAP) * SNAP));
   };
-  root.ondragover=e=>{if(drag && e.target.closest('[data-lane]')) e.preventDefault();};
-  root.ondragend=()=>{drag=null;};
-  root.ondrop=e=>{
-    const lane=e.target.closest('[data-lane]')?.dataset.lane;
-    if(!lane||!drag)return;
+  root.addEventListener('dragover', (e) => {
+    if (!drag) return;
+    const col = e.target.closest('[data-col]'); if (!col || col.dataset.col === 'late') return;
     e.preventDefault();
-    if(lane==='day' && e.target.closest('.pb-hours')){
-      const m=Math.max(0,Math.min(1425,Math.round((e.clientY-$('.pb-hours').getBoundingClientRect().top)/18)*15));
-      patch(drag,{date:day,time:clock(m),minutes:drag.minutes||60});
-    } else if(lane!=='day' && lane!==drag.lane) patch(drag,{lane});
-    drag=null;
-  };
-  root.addEventListener('pointerdown',e=>{
-    if(!e.target.matches('.pb-slot i'))return;
+    root.querySelectorAll('.pk-col.is-over').forEach((x) => x !== col && x.classList.remove('is-over'));
+    col.classList.add('is-over');
+    if (col.dataset.col === 'day') {
+      const m = slotAt(e), tl = $('.pk-tl');
+      if (!ghost) { ghost = document.createElement('div'); ghost.className = 'pk-ghost'; }
+      if (ghost.parentNode !== tl) tl.appendChild(ghost);
+      ghost.style.top = m * PX + 'px'; ghost.style.height = Math.max(22, dur(drag) * PX - 3) + 'px';
+      ghost.textContent = `${fa(clock(m))} تا ${fa(clock(Math.min(1440, m + dur(drag))))}`;
+    } else if (ghost) { ghost.remove(); ghost = null; }
+  });
+  root.addEventListener('drop', (e) => {
+    if (!drag) return;
+    const col = e.target.closest('[data-col]'); if (!col || col.dataset.col === 'late') return;
     e.preventDefault();
-    const handle=e.target,a=handle.parentNode,t=get(a.dataset.id),y=e.clientY;
-    let minutes=t.minutes||60;
-    a.draggable=false;handle.setPointerCapture(e.pointerId);
-    handle.onpointermove=ev=>{
-      minutes=Math.max(15,Math.min(1440,Math.round(((t.minutes||60)+(ev.clientY-y)/1.2)/15)*15));
-      a.style.height=minutes*1.2+'px';
-      a.querySelector('small').textContent=fa(minutes)+' دقیقه';
+    const t = drag, k = col.dataset.col, m = k === 'day' ? slotAt(e) : 0;
+    endDrag();
+    if (k === 'day') {
+      const f = { date: day, time: clock(m), minutes: dur(t) };
+      if (t.status !== 'doing' && laneOf(t) !== 'todo') f.lane = 'todo';
+      patch(t, f);
+    } else dropOnLane(t, k);
+  });
+
+  // تغییرِ مدت با کشیدنِ لبهٔ پایینِ بلوک (موس و لمس)
+  root.addEventListener('pointerdown', (e) => {
+    const h = e.target.closest('.pk-rs'); if (!h) return;
+    e.preventDefault(); e.stopPropagation();
+    const blk = h.parentNode, t = data.tasks.find((x) => x.id === +blk.dataset.id), y0 = e.clientY, m0 = dur(t), s = toMin(t.time);
+    let m = m0;
+    blk.draggable = false; blk.classList.add('is-resize'); h.setPointerCapture(e.pointerId);
+    h.onpointermove = (ev) => {
+      m = Math.max(SNAP, Math.min(1440 - s, Math.round((m0 + (ev.clientY - y0) / PX) / SNAP) * SNAP));
+      blk.style.height = Math.max(22, m * PX - 3) + 'px';
+      blk.querySelector('small').textContent = `${fa(clock(s))} تا ${fa(clock(s + m))}`;
     };
-    handle.onpointerup=()=>{handle.onpointermove=null;a.draggable=true;patch(t,{minutes});};
-    handle.onpointercancel=render;
+    h.onpointerup = () => { h.onpointermove = h.onpointerup = null; if (m !== m0) patch(t, { minutes: m }); else render(); };
+    h.onpointercancel = () => { h.onpointermove = h.onpointerup = null; render(); };
   });
-  window.addEventListener('personal:refresh',load);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden && !busy)load();});
-  window.addEventListener('pageshow',e=>{if(e.persisted)load();});
+
+  // کلیدِ N یا / = افزودن به «برای انجام»
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('#modal-root.open') || !data) return;
+    const a = document.activeElement;
+    if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
+    if (e.key === 'n' || e.key === 'N' || e.key === '/' || e.key === 'د') { e.preventDefault(); openAdd('todo'); }
+  });
+
+  window.addEventListener('personal:refresh', load);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !addCol) load(); });
+  setInterval(() => { const n = $('.pk-now'); if (n) n.style.top = nowMin() * PX + 'px'; }, 60000);
   load();
 })();

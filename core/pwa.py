@@ -16,13 +16,11 @@ cache-first با یک `CACHE_VERSION` ثابت نگه می‌داشت؛ یعنی
    تا کاربر بدونِ پاک‌کردنِ دستیِ کش، آپدیت را ببیند.
 """
 import functools
-import json
 import hashlib
 from pathlib import Path
 
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
-from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.templatetags.static import static
 
 
@@ -32,7 +30,7 @@ def _asset_version():
     تغییر می‌کند (مستقل از DEBUG/هش‌دارشدنِ نامِ فایل). deploy پروسه را ری‌استارت می‌کند،
     پس lru_cache در تولید همیشه تازه محاسبه می‌شود."""
     h = hashlib.md5()
-    for rel in ('css/style.css', 'js/app.js', 'js/tasks.js', 'js/calendar.js', 'js/personal-board.js', 'css/personal-board.css', 'js/personal-queue.js', 'img/icons.svg'):
+    for rel in ('css/style.css', 'js/app.js', 'js/tasks.js', 'js/calendar.js', 'js/personal-board.js', 'img/icons.svg'):
         for base in settings.STATICFILES_DIRS:
             p = Path(base) / rel
             if p.exists():
@@ -41,30 +39,9 @@ def _asset_version():
     return h.hexdigest()[:10] or 'dev'
 
 
-@functools.lru_cache(maxsize=1)
-def _queue():
-    return (settings.BASE_DIR / 'static/js/personal-queue.js').read_text(encoding='utf-8-sig')
-
-
-@functools.lru_cache(maxsize=1)
-def _quick_page():
-    # Static shell only. No cookie, CSRF, user or project data inside the worker.
-    return (settings.BASE_DIR / 'templates/personal/quick.html').read_text(
-        encoding='utf-8-sig').replace('/* QUEUE */', _queue())
-
-
-@xframe_options_sameorigin
-def quick_page(request):
-    from personal.access import _is_admin
-    from django.http import Http404
-    if not _is_admin(request.user):
-        raise Http404
-    return HttpResponse(_quick_page(), headers={'Cache-Control': 'private, no-store'})
-
-
 def manifest(request):
     from personal.access import _is_admin
-    shortcuts = [{'name': 'ثبت سریع تسک', 'short_name': 'تسک', 'url': '/personal/quick/'}] if _is_admin(request.user) else []
+    shortcuts = [{'name': 'ثبت سریع تسک', 'short_name': 'تسک', 'url': '/personal/?add=1'}] if _is_admin(request.user) else []
 
     return JsonResponse({
         'shortcuts': shortcuts,
@@ -93,10 +70,6 @@ def service_worker(request):
     ico = static('img/icon-192.png')
     js = f"""
 const CACHE = '{cache}';
-{_queue()}
-self.addEventListener('sync', e => {{
-  if (e.tag === 'pb-send') e.waitUntil(CaptureQueue.flush());
-}});
 const ASSETS = ['{css}','{vaz}','{appjs}','{ico}'];
 self.addEventListener('install', e => {{
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -110,11 +83,6 @@ self.addEventListener('fetch', e => {{
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  if (req.mode === 'navigate' && url.pathname === '/personal/quick/') {{
-    e.respondWith(fetch(req).catch(() => new Response({json.dumps(_quick_page(), ensure_ascii=False)},
-      {{headers:{{'Content-Type':'text/html;charset=utf-8'}}}})));
-    return;
-  }}
   if (url.pathname.startsWith('/static/')) {{           // استاتیک: stale-while-revalidate
     e.respondWith(caches.open(CACHE).then(c => c.match(req).then(cached => {{
       const net = fetch(req).then(res => {{ if (res && res.ok) c.put(req, res.clone()); return res; }}).catch(() => cached);

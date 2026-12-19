@@ -145,19 +145,19 @@ def column_cell(obj, col):
     if display == 'spark':
         bars = value or []
         if not bars:
-            return format_html('<span class="zero">—</span>')
+            return mark_safe('<span class="zero">—</span>')
         inner = ''.join(
             '<i style="height:%d%%" title="%s"></i>' % (int(b.get('h', 0)), fa_digits(b.get('n', 0)))
             for b in bars)
         return format_html('<div class="spark spark-cell">{}</div>', mark_safe(inner))
     # ستونِ «وضعیت» — HTMLِ ازپیش‌ساخته‌ی امن از ویو (آخرین گزارش + آخرین پرداخت)
     if display == 'status_col':
-        return value if value else format_html('<span class="zero">—</span>')
+        return value if value else mark_safe('<span class="zero">—</span>')
 
     if value in (None, ''):
         if display == 'link_icon':
-            return format_html('<span class="lnk" style="opacity:.3">↗</span>')
-        return format_html('<span class="zero">—</span>')
+            return mark_safe('<span class="lnk" style="opacity:.3">↗</span>')
+        return mark_safe('<span class="zero">—</span>')
 
     if display == 'number':
         return fa_digits(value)
@@ -168,7 +168,7 @@ def column_cell(obj, col):
     if display == 'timeago':
         return timeago(value)
     if display == 'bool':
-        return format_html('✓') if value else format_html('<span class="zero">—</span>')
+        return mark_safe('✓') if value else mark_safe('<span class="zero">—</span>')
     if display == 'link_icon':
         return format_html('<a class="lnk" href="{}" target="_blank" rel="noopener">↗</a>', value)
     if display == 'progress':

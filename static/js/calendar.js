@@ -276,14 +276,9 @@
   }
 
   window.Calendar = {
-    mountAll() { document.querySelectorAll('[data-cal]').forEach((el) => { if (!el.dataset.mounted && !el.closest('#pb-calendar:not([open])')) { el.dataset.mounted = '1'; mount(el); } }); },
+    mountAll() { document.querySelectorAll('[data-cal]').forEach((el) => { if (!el.dataset.mounted) { el.dataset.mounted = '1'; mount(el); } }); },
     refreshAll() { instances.forEach((i) => i.load()); },
     any() { return instances.length > 0 || !!document.querySelector('#my-board'); },
   };
-  document.querySelector('#pb-calendar')?.addEventListener('toggle',e=>{
-    if(!e.target.open)return;
-    if(e.target.querySelector('[data-mounted]')) window.Calendar.refreshAll();
-    else window.Calendar.mountAll();
-  });
   document.addEventListener('DOMContentLoaded', () => window.Calendar.mountAll());
 })();

@@ -46,6 +46,20 @@ class BoardTests(TestCase):
         self.client.logout()
         self.assertNotEqual(self.client.get('/personal/api/board/').status_code, 200)
 
+    def test_board_events_and_doing(self):
+        today = date.today()
+        doing = Task.objects.create(title='run', project=self.private, assignee=self.me, status='doing',
+                                    planned_date=today - timedelta(days=2))
+        Task.objects.create(title='🎂 تولد x', project=self.private, assignee=self.me, planned_date=today)
+        Task.objects.create(title='party', project=self.private, assignee=self.me, personal_lane='event')
+        r = self.client.get('/personal/api/board/').json()
+        self.assertEqual([t['title'] for t in r['tasks']], ['run'])
+        # گذاشتن در برنامهٔ امروز، «در حال انجام» را پایین نمی‌آورد
+        res = self.client.patch('/personal/api/board/', dict(id=doing.id, version=r['tasks'][0]['version'], lane='todo',
+                                date=today.isoformat(), time='10:00', minutes=90), content_type='application/json')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual((res.json()['status'], res.json()['time'], res.json()['minutes']), ('doing', '10:00', 90))
+
     def test_mcp(self):
         args = dict(items=[dict(board=True, lane='future', title='x', time='10:30')])
         self.assertTrue(tasks_save(self.gate, args)['dry_run'])

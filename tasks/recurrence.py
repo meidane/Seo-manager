@@ -11,7 +11,7 @@ _COPY = [
     'title', 'description', 'planned_time', 'priority', 'estimate_minutes',
     'word_count', 'keywords', 'lsi_keywords', 'seo_title', 'current_rank',
     'published_url', 'source_url', 'media_name', 'media_cost', 'anchor_text',
-    'target_url', 'link_type', 'link_count', 'custom', 'organization_id',
+    'target_url', 'link_type', 'link_count', 'custom', 'organization_id', 'personal_lane',
 ]
 
 
