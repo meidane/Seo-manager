@@ -93,7 +93,7 @@
           <p class="sub" style="margin-bottom:12px">این فرد با کاربرِ <b>{{ colleague.user.username }}</b> به سیستم دسترسی دارد.</p>
           {% if can_manage_org_role and access_membership %}
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-              <div class="field"><label>نقش سازمانی</label>
+              <div class="field"><label>نقش و دسترسی</label>
                 <select id="acc-role">
                   {% for r in org_roles %}<option value="{{ r.key }}" data-sum="{% for k,v in r.summary %}{{ k }}: {{ v }}{% if not forloop.last %} · {% endif %}{% endfor %}" {% if r.key == access_membership.role %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
                 </select>
@@ -133,9 +133,9 @@
             <div class="field" data-grant="invite"><label>شماره تماس</label><input type="text" id="grant-phone" dir="ltr" value="{{ colleague.phone }}"></div>
             <div class="field" data-grant="password" style="display:none"><label>نام‌کاربری</label><input type="text" id="grant-username" dir="ltr"></div>
             <div class="field" data-grant="password" style="display:none"><label>رمز عبور</label><input type="text" id="grant-password" dir="ltr"></div>
-            <div class="field"><label>نقش سازمانی</label>
+            <div class="field"><label>نقش و دسترسی</label>
               <select id="grant-role">
-                {% for r in org_roles %}<option value="{{ r.key }}" data-sum="{% for k,v in r.summary %}{{ k }}: {{ v }}{% if not forloop.last %} · {% endif %}{% endfor %}" {% if r.key == 'member' %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+                {% for r in org_roles %}<option value="{{ r.key }}" data-sum="{% for k,v in r.summary %}{{ k }}: {{ v }}{% if not forloop.last %} · {% endif %}{% endfor %}" {% if r.key == colleague.roles|default:'member' %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
               </select>
                 <small class="role-sum" data-for="grant-role"></small>
             </div>

@@ -8,11 +8,8 @@ from .models import Colleague
 
 
 class ColleagueForm(forms.ModelForm):
-    roles = forms.MultipleChoiceField(
-        label='نقش‌ها',
-        required=False,
-        widget=forms.CheckboxSelectMultiple,
-    )
+    # یک نقشِ واحد = همان نقشِ دسترسی به سیستم (Membership.role). فردِ بدونِ حساب: پیش‌فرضِ دادنِ دسترسی.
+    roles = forms.ChoiceField(label='نقش', required=False)
     join_date = forms.CharField(
         label='تاریخ عضویت (شمسی)',
         required=False,
@@ -32,17 +29,20 @@ class ColleagueForm(forms.ModelForm):
             'hide_in_task_manager', 'worktracker_username',
         ]
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, role_choices=None, **kwargs):
         super().__init__(*args, **kwargs)
         # نقش‌ها از کاتالوگِ نقش‌های سازمان می‌آید (تنظیمات → تیم‌ها و نقش‌ها)، نه فهرستِ
         # ثابتِ قدیمی — همان نقش‌هایی که برای دسترسی هم استفاده می‌شوند.
         org = get_current_org()
-        self.fields['roles'].choices = (
+        self.fields['roles'].choices = role_choices if role_choices is not None else (
             [(r.key, r.name) for r in org.roles.all()] if org else [])
+        self.membership = None
         managers = Colleague.objects.filter(status=Colleague.ACTIVE)
         if self.instance and self.instance.pk:
             managers = managers.exclude(pk=self.instance.pk)
-            self.fields['roles'].initial = self.instance.roles_list
+            self.membership = self.instance.membership
+            self.fields['roles'].initial = (self.membership.role if self.membership
+                                            else (self.instance.roles_list or ['member'])[0])
             if self.instance.join_date:
                 self.fields['join_date'].initial = format_jalali(
                     self.instance.join_date, fa_digits=False
@@ -78,7 +78,11 @@ class ColleagueForm(forms.ModelForm):
 
     def save(self, commit=True):
         obj = super().save(commit=False)
-        obj.roles = ','.join(self.cleaned_data.get('roles', []))
+        role = self.cleaned_data.get('roles') or ''
+        obj.roles = role
+        if role and self.membership and self.membership.role != 'owner' and self.membership.role != role:
+            self.membership.role = role
+            self.membership.save(update_fields=['role'])
         obj.join_date = self.cleaned_data.get('join_date')
         obj.birth_date = self.cleaned_data.get('birth_date')
         if commit:

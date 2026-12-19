@@ -22,7 +22,8 @@ def sidebar_attendance(request):
     # آخرین تسکِ انجام‌شده‌ی هر همکار (یک کوئری، اولین رخداد per assignee)
     from tasks.models import Task
     last_tasks = {}
-    for t in (Task.objects.filter(assignee_id__in=[c.id for c in cols], status=Task.DONE)
+    for t in (Task.objects.filter(assignee_id__in=[c.id for c in cols], status=Task.DONE,
+                                 project__personal_owner__isnull=True)   # کارِ شخصی خصوصی است
               .order_by('-done_date', '-id').values('assignee_id', 'title', 'done_date')[:400]):
         last_tasks.setdefault(t['assignee_id'], t)
 

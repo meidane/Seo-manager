@@ -177,6 +177,8 @@ def running_timers_payload(request):
     else:
         return []
 
+    # کارِ پروژهٔ شخصیِ دیگران خصوصی است — حتی برای مالک و مدیر (فقط خودِ صاحبش)
+    running = running.exclude(Q(project__personal_owner__isnull=False) & ~Q(project__personal_owner=colleague))
     my_id = colleague.id if colleague else None
     out = []
     for t in running:

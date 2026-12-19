@@ -102,10 +102,18 @@ class Colleague(TimeStampedModel):
         return [r for r in self.roles.split(',') if r]
 
     @property
+    def membership(self):
+        """عضویتِ کاربرِ این فرد در سازمانِ خودش (نقشِ واقعیِ دسترسی) یا None."""
+        if not self.user_id:
+            return None
+        from accounts.models import Membership
+        return Membership.objects.filter(user_id=self.user_id, organization_id=self.organization_id).first()
+
+    @property
     def roles_display(self):
-        """برچسبِ نمایشیِ نقش‌ها — از کاتالوگِ نقش‌های سازمان می‌خواند (`accounts.Role`،
-        همان‌هایی که در «تنظیمات → تیم‌ها و نقش‌ها» تعریف می‌شوند)، نه فهرستِ ثابتِ قدیمی."""
-        keys = self.roles_list
+        """نامِ نقش: اگر حساب دارد همان نقشِ دسترسی (Membership)، وگرنه نقشِ ثبت‌شده برای دادنِ دسترسی."""
+        m = self.membership
+        keys = [m.role] if m else self.roles_list[:1]
         if not keys:
             return ''
         from accounts.models import Role

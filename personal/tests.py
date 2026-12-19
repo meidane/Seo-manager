@@ -112,6 +112,14 @@ class BoardTests(TestCase):
         from accounts.permissions import expand_legacy
         self.assertTrue({'view_all_projects', 'view_other_tasks'} <= expand_legacy(['manage_projects']))
 
+    def test_private_timers(self):
+        from django.utils import timezone
+        from tasks.queries import running_timers_payload
+        Task.objects.create(title='secret', project=Project.objects.get(personal_owner=self.other), assignee=self.other,
+                            timer_started_at=timezone.now())
+        req = RequestFactory().get('/'); req.user, req.membership = self.user, self.membership
+        self.assertEqual(running_timers_payload(req), [])   # حتی مالک کارِ شخصیِ دیگری را نمی‌بیند
+
     def test_mcp(self):
         args = dict(items=[dict(board=True, lane='future', title='x', time='10:30')])
         self.assertTrue(tasks_save(self.gate, args)['dry_run'])

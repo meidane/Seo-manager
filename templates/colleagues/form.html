@@ -21,14 +21,16 @@
       </div>
 
       <div class="field">
-        <label>نقش‌ها</label>
-        <div style="display:flex;flex-wrap:wrap;gap:14px">
-          {% for r in form.roles %}
-            <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer">
-              {{ r.tag }} {{ r.choice_label }}
-            </label>
-          {% endfor %}
-        </div>
+        <label>نقش و دسترسی</label>
+        {% if is_owner_member %}<p class="sub">مالکِ سازمان (همهٔ دسترسی‌ها)</p>
+        {% else %}
+        <select name="roles" id="f-role">
+          {% for r in role_objs %}<option value="{{ r.key }}" data-sum="{% for k,v in r.summary %}{{ k }}: {{ v }}{% if not forloop.last %} · {% endif %}{% endfor %}" {% if r.key == form.roles.value %}selected{% endif %}>{{ r.name }}</option>{% endfor %}
+        </select>
+        <small class="role-sum" id="f-role-sum"></small>
+        <small class="role-sum">{% if object.user %}همان نقشِ ورود به سیستم است (کاربر: <b dir="ltr">{{ object.user.username }}</b>).{% else %}هنوز حسابِ کاربری ندارد؛ موقعِ دادنِ دسترسی همین نقش استفاده می‌شود.{% endif %}</small>
+        <script>(()=>{const s=document.getElementById('f-role'),o=document.getElementById('f-role-sum');const u=()=>{o.textContent=s.selectedOptions[0]?.dataset.sum||''};s.onchange=u;u();})();</script>
+        {% endif %}
       </div>
 
       <div class="field">

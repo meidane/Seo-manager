@@ -287,8 +287,22 @@ class ColleagueUpdateView(LoginRequiredMixin, UpdateView):
             raise PermissionDenied('دسترسیِ ویرایشِ این فرد را نداری')
         return obj
 
+    def get_form_kwargs(self):
+        # نقشِ واحد: فقط نقش‌هایی که این ویرایشگر حقِ دادنشان را دارد (+ نقشِ فعلی تا پاک نشود)
+        kw = super().get_form_kwargs()
+        org = self.request.organization
+        roles = _grantable_roles(org, has_perm(self.request, 'manage_people'))
+        m = self.object.membership
+        if m and all(r.key != m.role for r in roles):
+            roles = list(org.roles.filter(key=m.role)) + roles
+        self.role_objs = roles
+        kw['role_choices'] = [(r.key, r.name) for r in roles]
+        return kw
+
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
+        ctx['role_objs'] = getattr(self, 'role_objs', [])
+        ctx['is_owner_member'] = bool(self.object.membership and self.object.membership.role == 'owner')
         ctx['page_title'] = f'ویرایش {self.object.full_name}'
         ctx['is_edit'] = True
         return ctx
