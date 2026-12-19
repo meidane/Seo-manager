@@ -29,7 +29,7 @@
 
   {# ── کارت‌های آمار بازه ── #}
   {% include "components/_daterange_bar.html" %}
-  <div class="stats" style="grid-template-columns:repeat(6,1fr)">
+  <div class="stats" style="--cols:6">
     <div class="stat glass"><div class="lab">برنامه‌ریزی</div><div class="num">{{ stats.planned|fa_digits }}</div></div>
     <div class="stat glass"><div class="lab">انجام‌شده</div><div class="num">{{ stats.done|fa_digits }}</div></div>
     <div class="stat glass"><div class="lab">تعداد کلمه</div><div class="num">{{ stats.words|fa_digits }}</div></div>

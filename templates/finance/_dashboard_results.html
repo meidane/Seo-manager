@@ -1,6 +1,6 @@
 {% load seo_extras %}
   <span hidden data-range-key="{{ range_key }}" data-range-note="{% if range_start_fa %}{{ range_start_fa }} تا {{ range_end_fa }} — {{ range_days|fa_digits }} روز{% endif %}"></span>
-  <div class="stats" style="grid-template-columns:repeat(5,1fr)">
+  <div class="stats">
     <div class="stat glass"><div class="lab"><i class="dot" style="background:var(--success)"></i> درآمد (واریز)</div><div class="num">{{ income|money }}</div></div>
     <div class="stat glass"><div class="lab"><i class="dot" style="background:var(--danger)"></i> هزینه (برداشت)</div><div class="num">{{ expense|money }}</div></div>
     <div class="stat glass"><div class="lab"><i class="dot" style="background:var(--info)"></i> خالص</div><div class="num">{{ net|money }}</div></div>

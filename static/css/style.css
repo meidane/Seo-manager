@@ -276,7 +276,7 @@ label{font-size:12px;color:var(--text-dim);display:block;margin-bottom:6px}
 .field{margin-bottom:14px}
 
 /* ── کارت آمار ── */
-.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.stats{display:grid;grid-template-columns:repeat(var(--cols,5),minmax(0,1fr));gap:12px;margin-bottom:14px}
 .stat{padding:15px 16px;min-width:0}
 .stat .num{overflow:hidden;text-overflow:ellipsis}
 .stat .lab{font-size:12px;color:var(--text-dim);display:flex;align-items:center;gap:6px;margin-bottom:9px}
@@ -2572,4 +2572,18 @@ em.down{background:color-mix(in srgb,var(--bad-fg) 13%,transparent)}
   .pk-day-scroll{max-height:70vh}
   .pk-title{font-size:13.5px}
   .pers-cal{padding:8px}
+}
+
+/* ═══ مرتب‌سازیِ موبایل (سراسری، فقط ≤640px) ═══
+   سرِ کارت‌ها: عنوان بالا، ابزارها زیرش تمام‌عرض (نه فشرده کنارِ عنوان)؛ فیلترِ نوعِ بردِ سئو یک ردیفِ اسکرولی؛
+   سرِ صفحهٔ پروژه: دکمه‌ها زیرِ نام (نامِ پروژه دیگر دوخطی نمی‌شکند). */
+@media(max-width:640px){
+  .card-h{flex-wrap:wrap;row-gap:8px}
+  .card-h > .side-c{max-width:100%;flex-wrap:wrap;min-width:0}
+  .seo-typefilter{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}
+  .seo-typefilter::-webkit-scrollbar{display:none}
+  .seo-typefilter .seo-tf{flex:none}
+  .proj-head{flex-wrap:wrap;padding:14px!important}
+  .proj-head > .side-c{width:100%;justify-content:flex-start}
+  .proj-head h1{font-size:18px!important}
 }

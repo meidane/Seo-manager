@@ -12,7 +12,7 @@
 
   const LS_KEY = 'timerWidgetCollapsed';   // تصمیمِ باز/بستهٔ کاربر (پیش‌فرض باز)
   let collapsed = false;
-  try { collapsed = localStorage.getItem(LS_KEY) === '1'; } catch (_) {}
+  try { const v = localStorage.getItem(LS_KEY); collapsed = v === null ? matchMedia('(max-width:640px)').matches : v === '1'; } catch (_) {}   // موبایل: پیش‌فرض بسته (روی محتوا نیفتد)
   function saveCollapsed() { try { localStorage.setItem(LS_KEY, collapsed ? '1' : '0'); } catch (_) {} }
 
   const esc = (v) => (v || '').replace(/"/g, '&quot;').replace(/</g, '&lt;');
