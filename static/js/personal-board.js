@@ -63,11 +63,11 @@
   // ── کارت ──
   const check = (t) => `<button type="button" class="st-check st-${t.status}" data-id="${t.id}" data-status="${t.status}" aria-label="تکمیل"><svg class="st-chk-ic" viewBox="0 0 448 512" aria-hidden="true"><path fill="currentColor" d="M438.6 105.4c12.5 12.5 12.5 32.8 0 45.3l-256 256c-12.5 12.5-32.8 12.5-45.3 0l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0L160 338.7 393.4 105.4c12.5-12.5 32.8-12.5 45.3 0z"/></svg></button>`;
   const pc = (t) => (t.color ? `rgb(${t.color})` : 'var(--slate)');
-  function cardHtml(t) {
+  function cardHtml(t, inDay = false) {   // inDay: داخلِ ستونِ «امروز» برچسبِ «امروز» زائد است
     const meta = [];
     if (t.project_name) meta.push(`<span class="pk-tag pk-tag-p" style="--pc:${pc(t)}">${esc(t.project_name)}</span>`);
     if (t.date && t.date < T()) meta.push(`<span class="pk-tag pk-tag-bad">${esc(fmt(t.date, { day: 'numeric', month: 'short' }))}</span>`);
-    else if (t.date === T()) meta.push(`<span class="pk-tag">امروز${unscheduled(t) ? '' : ' ' + fa(t.time)}</span>`);
+    else if (t.date === T()) { if (!inDay) meta.push(`<span class="pk-tag">امروز${unscheduled(t) ? '' : ' ' + fa(t.time)}</span>`); }
     else if (t.date) meta.push(`<span class="pk-tag">${esc(fmt(t.date, { day: 'numeric', month: 'short' }))}</span>`);
     if (t.minutes) meta.push(`<span class="pk-tag">${hm(t.minutes)}</span>`);
     if (t.late) meta.push(`<span class="pk-tag pk-tag-bad">مهلت گذشته</span>`);
@@ -79,7 +79,7 @@
   function addHtml(k) {
     if (k === 'late') return '';
     if (addCol !== k) return `<button type="button" class="pk-addbtn" data-add="${k}">${icon('plus')} کار جدید</button>`;
-    const ph = k === 'day' ? `کار برای ساعتِ ${fa(clock(addAt ?? nextFree()))}…` : 'عنوانِ کار… (Enter)';
+    const ph = k === 'day' ? `کار برای ساعتِ ${fa(clock(addAt ?? nextFree() ?? 540))}…` : 'عنوانِ کار… (Enter)';
     return `<form class="pk-addf" data-addf="${k}" autocomplete="off">
       <textarea rows="2" data-addtext placeholder="${ph}" title="‎@پروژه = پروژه · ‎1:30 یا ‎45د = مدت · هر خط یک کار">${esc(addText)}</textarea>
       <div class="pk-addf-b"><button type="submit" class="btn btn-p btn-sm">افزودن</button><button type="button" class="btn btn-sm" data-add-cancel>انصراف</button>
@@ -108,16 +108,29 @@
       return `<div class="pk-blk${t.status === 'doing' ? ' is-doing' : ''}${h < 44 ? ' is-short' : ''}" data-id="${t.id}" draggable="true" style="top:${s * PX + 1}px;height:${h}px;${pos};--pc:${pc(t)}">
         <b>${esc(t.title)}</b><small>${fa(clock(s))} تا ${fa(clock(Math.min(1440, s + dur(t))))} · ${hm(dur(t))}</small><i class="pk-rs" title="بکش تا مدت عوض شود"></i></div>`;
     }).join('');
-    return (loose.length ? `<div class="pk-loose"><div class="pk-loose-h">بدون ساعت · روی یک ساعت بکش</div>${loose.map(cardHtml).join('')}</div>` : '')
+    return (loose.length ? `<div class="pk-loose"><div class="pk-loose-h">بدون ساعت · روی یک ساعت بکش</div>${loose.map((t) => cardHtml(t, true)).join('')}</div>` : '')
       + `<div class="pk-list pk-day-scroll"><div class="pk-tl" style="height:${24 * HOUR}px">${hours}${day === T() ? `<div class="pk-now" style="top:${nowMin() * PX}px"></div>` : ''}${blocks}</div></div>`;
   }
   function dayHead(list) {
     const total = list.filter((t) => t.date === day && !unscheduled(t)).reduce((a, t) => a + dur(t), 0);
     const name = day === T() ? 'امروز' : day === addDays(T(), 1) ? 'فردا' : fmt(day, { weekday: 'long' });
     return `<header class="pk-col-h"><b>${esc(name)}</b><small>${esc(fmt(day, { day: 'numeric', month: 'long' }))}${total ? ' · ' + hm(total) + ' برنامه' : ''}</small>
-      <span class="pk-nav"><button type="button" data-step="-1" title="روزِ قبل">‹</button>${day !== T() ? '<button type="button" data-step="0">امروز</button>' : ''}<button type="button" data-step="1" title="روزِ بعد">›</button></span></header>`;
+      <span class="pk-nav">${((o) => o.length || o.unfit)(overlaps()) ? '<button type="button" data-pack title="کارهای هم‌پوشان را پشتِ سرِ هم بچین">رفعِ هم‌پوشانی</button>' : ''}<button type="button" data-step="-1" title="روزِ قبل">‹</button>${day !== T() ? '<button type="button" data-step="0">امروز</button>' : ''}<button type="button" data-step="1" title="روزِ بعد">›</button></span></header>`;
   }
 
+  // کارهای قدیمیِ هم‌پوشان (قبل از قانونِ بدون‌هم‌پوشانی، یا از MCP/مودال) → جابه‌جاییِ پشتِ سرِ هم
+  function overlaps() {
+    const list = data.tasks.filter((t) => t.date === day && !unscheduled(t)).sort((a, b) => toMin(a.time) - toMin(b.time) || a.id - b.id);
+    const moves = []; let end = 0;
+    moves.unfit = 0;
+    for (const t of list) {
+      const s = Math.max(toMin(t.time), end);
+      if (s !== toMin(t.time) && s + dur(t) > 1440) { moves.unfit++; continue; }   // تا آخرِ شب جا نمی‌شود → دستِ کاربر
+      if (s !== toMin(t.time)) moves.push([t, s]);
+      end = Math.max(end, s + dur(t));
+    }
+    return moves.length || moves.unfit ? moves : [];
+  }
   function render() {
     if (!data) return;
     const list = visible(), all = cols();
@@ -175,7 +188,7 @@
     if (fields.time) t.time = fields.time;
     if (fields.minutes) t.minutes = fields.minutes;
     if (fields.lane === 'doing') t.status = 'doing';
-    else if (fields.lane) { if (fields.lane !== 'todo') t.status = 'todo'; t.lane = fields.lane; }
+    else if (fields.lane) { t.status = 'todo'; t.lane = fields.lane; }
     render();
     chain = chain.then(async () => {
       const cur = data.tasks.find((x) => x.id === t.id);
@@ -185,6 +198,10 @@
   }
   function dropOnLane(t, lane) {
     if (laneOf(t) === lane && t.date !== T()) return;
+    if (lane === 'late') {   // «عقب‌افتاده» = تاریخِ گذشته: تاریخِ گذشتهٔ خودش می‌ماند، وگرنه دیروز
+      const y = new Date(T() + 'T12:00:00'); y.setDate(y.getDate() - 1);
+      return patch(t, t.date && t.date < T() ? { lane: 'todo' } : { lane: 'todo', date: y.toISOString().slice(0, 10) });
+    }
     const f = { lane };
     if (t.date && t.date <= T() && !t.recurring) f.date = null;   // وگرنه دوباره «عقب‌افتاده»/امروزی می‌شود
     patch(t, f);
@@ -214,12 +231,17 @@
     return { title: keep.join(' '), project, minutes: minutes > 0 && minutes <= 1440 ? minutes : 0 };
   }
   const defaultProject = () => +$('[data-pk-project]').value || data.personal;
-  function nextFree() {
-    const busy = data.tasks.filter((t) => t.date === day && !unscheduled(t)).map((t) => [toMin(t.time), toMin(t.time) + dur(t)]);
-    let m = day === T() ? Math.ceil(nowMin() / 60) * 60 : 540;
-    for (let g = 0; g < 48 && busy.some(([s, e]) => m < e && s < m + 60); g++) m += 30;
-    return Math.min(m, 1380);
+  // برنامهٔ روز هم‌پوشانی ندارد: هر جاگذاری/تغییرِ مدت به نزدیک‌ترین جای خالی می‌رود (یا رد می‌شود)
+  const busyOf = (skip) => data.tasks.filter((t) => t.id !== skip && t.date === day && !unscheduled(t)).map((t) => [toMin(t.time), toMin(t.time) + dur(t)]);
+  function fitAt(m, len, skip) {
+    const busy = busyOf(skip), free = (x) => x >= 0 && x + len <= 1440 && !busy.some(([s, e]) => x < e && s < x + len);
+    m = Math.max(0, Math.min(1440 - len, m));
+    for (let d = 0; d <= 1440; d += SNAP) { if (free(m + d)) return m + d; if (d && free(m - d)) return m - d; }
+    return null;
   }
+  const maxLen = (s, skip) => Math.min(1440, ...busyOf(skip).filter(([b]) => b >= s).map(([b]) => b)) - s;
+  const nextFree = (len = 60) => fitAt(day === T() ? Math.ceil(nowMin() / SNAP) * SNAP : 540, len);
+  const noRoom = () => App.toast('این روز برای این مدت جای خالی ندارد', 'err');
   function openAdd(k, at) { addCol = k; addAt = at ?? null; addText = ''; setActive(k); render(); }
   function closeAdd() { addCol = null; addAt = null; addText = ''; render(); }
   async function submitAdd(form) {
@@ -231,7 +253,12 @@
     let ok = 0;
     for (const l of ls) {
       const body = { title: l.title, project: l.project ? l.project[0] : defaultProject(), owner: data.owner, key: crypto.randomUUID() };
-      if (k === 'day') { body.date = day; body.time = clock(addAt ?? nextFree()); body.minutes = l.minutes || 60; addAt = null; }
+      if (k === 'day') {
+        const len = l.minutes || 60, at = addAt != null ? fitAt(addAt, len) : nextFree(len);
+        addAt = null;
+        if (at == null) { noRoom(); continue; }
+        body.date = day; body.time = clock(at); body.minutes = len;
+      }
       else {
         if (k === 'doing') body.lane = 'doing'; else if (k !== 'todo') body.lane = k;
         if (l.minutes) body.minutes = l.minutes;
@@ -307,6 +334,11 @@
     const tab = el.closest('[data-tab]'); if (tab) { setActive(tab.dataset.tab); return; }
     if (el.closest('[data-col-new]')) { editColumn(null); return; }
     const ce = el.closest('[data-col-edit]'); if (ce) { editColumn(data.columns.find((c) => c.id === +ce.dataset.colEdit)); return; }
+    if (el.closest('[data-pack]')) {
+      const mv = overlaps(); mv.forEach(([t, s]) => patch(t, { time: clock(s) }));
+      if (mv.unfit) App.toast(`${fa(mv.unfit)} کار تا آخرِ شب جا نشد؛ آن‌ها را به روزِ دیگری ببرید`, 'err', 6000);
+      return;
+    }
     const st = el.closest('[data-step]'); if (st) { day = +st.dataset.step ? addDays(day, +st.dataset.step) : T(); scrolled = false; render(); return; }
     const ad = el.closest('[data-add]'); if (ad) { openAdd(ad.dataset.add); return; }
     if (el.closest('[data-add-cancel]')) { closeAdd(); return; }
@@ -347,25 +379,28 @@
   };
   root.addEventListener('dragover', (e) => {
     if (!drag) return;
-    const col = e.target.closest('[data-col]'); if (!col || col.dataset.col === 'late') return;
+    const col = e.target.closest('[data-col]'); if (!col) return;
     e.preventDefault();
     root.querySelectorAll('.pk-col.is-over').forEach((x) => x !== col && x.classList.remove('is-over'));
     col.classList.add('is-over');
     if (col.dataset.col === 'day') {
-      const m = slotAt(e), tl = $('.pk-tl');
+      const m = fitAt(slotAt(e), dur(drag), drag.id), tl = $('.pk-tl');
       if (!ghost) { ghost = document.createElement('div'); ghost.className = 'pk-ghost'; }
       if (ghost.parentNode !== tl) tl.appendChild(ghost);
+      ghost.classList.toggle('is-bad', m == null);
+      if (m == null) { ghost.textContent = 'جای خالی نیست'; return; }
       ghost.style.top = m * PX + 'px'; ghost.style.height = Math.max(22, dur(drag) * PX - 3) + 'px';
       ghost.textContent = `${fa(clock(m))} تا ${fa(clock(Math.min(1440, m + dur(drag))))} · ${hm(dur(drag))}`;
     } else if (ghost) { ghost.remove(); ghost = null; }
   });
   root.addEventListener('drop', (e) => {
     if (!drag) return;
-    const col = e.target.closest('[data-col]'); if (!col || col.dataset.col === 'late') return;
+    const col = e.target.closest('[data-col]'); if (!col) return;
     e.preventDefault();
-    const t = drag, k = col.dataset.col, m = k === 'day' ? slotAt(e) : 0;
+    const t = drag, k = col.dataset.col, m = k === 'day' ? fitAt(slotAt(e), dur(t), t.id) : 0;
     endDrag();
     if (k === 'day') {
+      if (m == null) return noRoom();
       const f = { date: day, time: clock(m), minutes: dur(t) };
       if (t.status !== 'doing' && laneOf(t) !== 'todo') f.lane = 'todo';
       patch(t, f);
@@ -376,11 +411,11 @@
   root.addEventListener('pointerdown', (e) => {
     const h = e.target.closest('.pk-rs'); if (!h) return;
     e.preventDefault(); e.stopPropagation();
-    const blk = h.parentNode, t = data.tasks.find((x) => x.id === +blk.dataset.id), y0 = e.clientY, m0 = dur(t), s = toMin(t.time);
+    const blk = h.parentNode, t = data.tasks.find((x) => x.id === +blk.dataset.id), y0 = e.clientY, m0 = dur(t), s = toMin(t.time), cap = Math.max(m0, maxLen(s, t.id));
     let m = m0;
     blk.draggable = false; blk.classList.add('is-resize'); h.setPointerCapture(e.pointerId);
     h.onpointermove = (ev) => {
-      m = Math.max(SNAP, Math.min(1440 - s, Math.round((m0 + (ev.clientY - y0) / PX) / SNAP) * SNAP));
+      m = Math.max(SNAP, Math.min(cap, Math.round((m0 + (ev.clientY - y0) / PX) / SNAP) * SNAP));
       blk.style.height = Math.max(22, m * PX - 3) + 'px';
       blk.querySelector('small').textContent = `${fa(clock(s))} تا ${fa(clock(s + m))} · ${hm(m)}`;
     };

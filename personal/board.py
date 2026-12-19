@@ -52,10 +52,8 @@ def set_lane(t, value):
 
 
 def move_lane(t, value):
-    """جابه‌جاییِ بورد: مثلِ set_lane ولی «در حال انجام» را با بردن به ستونِ تاریخ‌دار پایین نمی‌آورد."""
-    if value == 'todo' and t.status == Task.DOING:
-        t.personal_lane = None
-        return
+    """جابه‌جاییِ بورد = set_lane (انداختن روی «برای انجام» کارِ در حال انجام را هم برمی‌گرداند؛
+    برای برنامهٔ ساعتی فرانت lane نمی‌فرستد، پس «در حال انجام» آن‌جا پایین نمی‌آید)."""
     set_lane(t, value)
 
 

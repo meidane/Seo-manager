@@ -54,11 +54,15 @@ class BoardTests(TestCase):
         Task.objects.create(title='party', project=self.private, assignee=self.me, personal_lane='event')
         r = self.client.get('/personal/api/board/').json()
         self.assertEqual([t['title'] for t in r['tasks']], ['run'])
-        # گذاشتن در برنامهٔ امروز، «در حال انجام» را پایین نمی‌آورد
-        res = self.client.patch('/personal/api/board/', dict(id=doing.id, version=r['tasks'][0]['version'], lane='todo',
+        # گذاشتن در برنامهٔ امروز (بدونِ lane)، «در حال انجام» را پایین نمی‌آورد
+        res = self.client.patch('/personal/api/board/', dict(id=doing.id, version=r['tasks'][0]['version'],
                                 date=today.isoformat(), time='10:00', minutes=90), content_type='application/json')
         self.assertEqual(res.status_code, 200)
         self.assertEqual((res.json()['status'], res.json()['time'], res.json()['minutes']), ('doing', '10:00', 90))
+        # انداختن روی «برای انجام» برش می‌گرداند
+        res = self.client.patch('/personal/api/board/', dict(id=doing.id, version=res.json()['version'], lane='todo'),
+                                content_type='application/json')
+        self.assertEqual(res.json()['status'], 'todo')
 
     def test_mcp(self):
         args = dict(items=[dict(board=True, lane='future', title='x', time='10:30')])

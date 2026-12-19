@@ -2447,14 +2447,14 @@ em.down{background:color-mix(in srgb,var(--bad-fg) 13%,transparent)}
 .pk .pk-search input.input{width:190px;height:34px;padding-inline-start:30px}
 
 .pk-tabs{display:none}
-.pk-cols{display:grid;grid-template-columns:minmax(320px,1.4fr) repeat(var(--pk-n,5),minmax(232px,1fr)) 150px;gap:10px;
+.pk-cols{display:grid;grid-template-columns:minmax(360px,1.5fr) repeat(var(--pk-n,5),minmax(272px,1fr)) 150px;gap:16px;
   overflow-x:auto;padding-bottom:8px;align-items:start;scrollbar-width:thin}
 .pk-loading{padding:40px;text-align:center;color:var(--text-dim);grid-column:1/-1}
 
 /* ستون */
-.pk-col{display:flex;flex-direction:column;gap:8px;min-width:0;border-radius:var(--r);padding:0 0 8px;
-  background:color-mix(in srgb,var(--c) 5%,var(--glass));border:1px solid var(--stroke-soft);transition:background .15s,border-color .15s}
-.pk-col-h{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border-radius:var(--r) var(--r) 0 0;
+.pk-col{display:flex;flex-direction:column;gap:8px;min-width:0;border-radius:var(--r);padding:0 0 6px;
+  background:transparent;outline:2px dashed transparent;outline-offset:4px;transition:background .15s,outline-color .15s}
+.pk-col-h{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border-radius:var(--r);
   background:color-mix(in srgb,var(--c) 80%,var(--solid-shade));color:var(--on-accent)}
 .pk-col-h b{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pk-col-h small{font-size:11.5px;opacity:.85;white-space:nowrap}
@@ -2469,18 +2469,18 @@ em.down{background:color-mix(in srgb,var(--bad-fg) 13%,transparent)}
 .pk-nav button:hover{background:color-mix(in srgb,var(--on-accent) 28%,transparent)}
 
 /* افزودن */
-.pk-addbtn{margin:0 8px;display:flex;align-items:center;justify-content:center;gap:6px;height:34px;border-radius:9px;
+.pk-addbtn{margin:0;display:flex;align-items:center;justify-content:center;gap:6px;height:34px;border-radius:9px;
   border:1px dashed var(--stroke);background:var(--fill);color:var(--text-dim);font:inherit;font-size:12.5px;cursor:pointer}
 .pk-addbtn:hover{color:var(--text);border-color:var(--c);background:color-mix(in srgb,var(--c) 10%,transparent)}
 .pk-addbtn .ic{width:11px;height:11px}
-.pk-addf{margin:0 8px;padding:8px;border-radius:10px;background:var(--card-solid);border:1px solid var(--c);display:flex;flex-direction:column;gap:8px}
+.pk-addf{margin:0;padding:8px;border-radius:10px;background:var(--card-solid);border:1px solid var(--c);display:flex;flex-direction:column;gap:8px}
 .pk .pk-addf textarea{width:100%;resize:none;border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;line-height:1.7;outline:none;padding:2px;min-height:46px}
 .pk-addf textarea::placeholder{color:var(--text-faint)}
 .pk-addf-b{display:flex;gap:6px;align-items:center}
 .pk-addf-more{margin-inline-start:auto;border:0;background:transparent;color:var(--text-dim);font:inherit;font-size:11.5px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .pk-addf.is-busy{opacity:.6;pointer-events:none}
 
-.pk-list{display:flex;flex-direction:column;gap:7px;padding:0 8px;max-height:min(66vh,680px);overflow-y:auto;scrollbar-width:thin;min-height:60px}
+.pk-list{display:flex;flex-direction:column;gap:8px;padding:0 2px 4px;max-height:min(70vh,760px);overflow-y:auto;scrollbar-width:thin;min-height:60px}
 .pk-empty{margin:14px auto;color:var(--text-faint);font-size:12px}
 
 /* کارت */
@@ -2497,10 +2497,10 @@ em.down{background:color-mix(in srgb,var(--bad-fg) 13%,transparent)}
 .pk-card.is-checking,.pk-blk.is-checking{opacity:.4}
 
 /* امروز: کارهای بی‌ساعت + جدولِ ساعتی */
-.pk-loose{display:flex;flex-direction:column;gap:6px;margin:0 8px;padding:8px;border-radius:10px;border:1px dashed var(--stroke);max-height:220px;overflow-y:auto}
+.pk-loose{display:flex;flex-direction:column;gap:6px;margin:0;padding:8px;border-radius:10px;border:1px dashed var(--stroke);max-height:220px;overflow-y:auto}
 .pk-loose-h{font-size:11px;color:var(--text-faint)}
 .pk-loose .pk-card{padding:7px 9px}
-.pk-day-scroll{padding:0;max-height:min(66vh,680px)}
+.pk-day-scroll{padding:0;max-height:min(70vh,760px);border-radius:var(--r);background:var(--glass);border:1px solid var(--stroke-soft)}
 .pk-tl{position:relative;margin:0 8px 0 4px}
 .pk-hr{position:absolute;inset-inline:0;height:64px;border-top:1px solid var(--stroke-soft);cursor:copy}
 .pk-hr::after{content:"";position:absolute;inset-inline:0 44px;top:50%;border-top:1px dashed var(--stroke-soft);pointer-events:none}
@@ -2525,11 +2525,12 @@ em.down{background:color-mix(in srgb,var(--bad-fg) 13%,transparent)}
 .pk-blk:hover .pk-rs::after{opacity:.9}
 .pk-ghost{position:absolute;z-index:1;inset-inline:0 46px;border-radius:8px;border:2px dashed var(--c);background:color-mix(in srgb,var(--c) 12%,transparent);
   font-size:11px;color:var(--text);padding:4px 8px;pointer-events:none}
+.pk-ghost.is-bad{border-color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent);color:var(--bad-fg)}
 
 /* درگ */
 .pk-card.is-drag,.pk-blk.is-drag{opacity:.35}
-.pk.is-dragging .pk-col:not(.pk-col-late){border-style:dashed;border-color:var(--stroke)}
-.pk-col.is-over{border-style:solid;border-color:var(--c);background:color-mix(in srgb,var(--c) 11%,var(--glass))}
+.pk.is-dragging .pk-col{outline-color:var(--stroke-soft);border-radius:var(--r)}
+.pk-col.is-over{outline-color:var(--c);background:color-mix(in srgb,var(--c) 8%,transparent)}
 
 /* «＋ ستون جدید» */
 .pk-col-new{display:flex;align-items:center;justify-content:center;gap:6px;height:44px;border-radius:var(--r);border:1px dashed var(--stroke);
