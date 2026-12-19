@@ -6,7 +6,7 @@
   <div class="page-h"><h1>تسک‌ها</h1>
   </div>
 
-  <form method="get" class="glass filters">
+  <form method="get" class="glass filters tk-filters">
     <select name="project" class="rich-select" onchange="this.form.submit()"><option value="">همه‌ی پروژه‌ها</option>
       {% for p in projects %}<option value="{{ p.id }}" data-color="{{ p.color }}" data-search="{{ p.domain|default:"" }}"{% if p.logo %} data-img="{{ p.logo.url }}"{% endif %} {% if filters.project == p.id|stringformat:'s' %}selected{% endif %}>{{ p.name }}</option>{% endfor %}</select>
     <select name="assignee" class="rich-select" onchange="this.form.submit()"><option value="">همه‌ی همکاران</option>
@@ -18,9 +18,8 @@
     <select name="report_month" onchange="this.form.submit()"><option value="">همه‌ی ماه‌های گزارش</option><option value="none" {% if filters.report_month == 'none' %}selected{% endif %}>بدونِ ماهِ گزارش</option>
       {% for v,l in report_months %}<option value="{{ v }}" {% if filters.report_month == v|stringformat:'s' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
     <span class="sep"></span>
-    <a href="?overdue=1" class="chip {% if filters.overdue == '1' %}on{% endif %}" style="border-color:rgba(251,87,115,.4);color:var(--bad-fg)">{% icon 'alarm' %} عقب‌افتاده‌ها</a>
-    <a href="?group=day" class="chip {% if grouped_by_day %}on{% endif %}">{% icon 'calendar-day' %} تفکیکِ روزانه (انجام‌شده)</a>
-    {% if grouped_by_day %}<a href="{% url 'tasks:list' %}" class="chip">✕ خروج از تفکیک</a>{% endif %}
+    <a href="{% if filters.overdue == '1' %}{% url 'tasks:list' %}{% else %}?overdue=1{% endif %}" class="ftog ftog-bad{% if filters.overdue == '1' %} on{% endif %}" title="فقط تسک‌های تاریخ‌گذشته">{% icon 'alarm' %}<span>عقب‌افتاده‌ها</span></a>
+    <a href="{% if grouped_by_day %}{% url 'tasks:list' %}{% else %}?group=day{% endif %}" class="ftog{% if grouped_by_day %} on{% endif %}" title="تسک‌های انجام‌شده، روزبه‌روز{% if grouped_by_day %} — کلیک = خروج{% endif %}">{% icon 'calendar-day' %}<span>انجام‌شده‌ها روزبه‌روز</span></a>
   </form>
 
   {# نوارِ بازهٔ واحد (پیش‌فرض «همه») — بالای تسک‌ها، هر دو حالتِ لیست و تفکیکِ روزانه #}

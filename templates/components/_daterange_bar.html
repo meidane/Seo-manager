@@ -34,6 +34,11 @@
     if (document.querySelector('[data-range-scope]') && window.App && App.rangeReload) { App.rangeReload(url); return true; }
     return false;
   }
+  // موبایل: نوار یک ردیفِ اسکرولی است → گزینهٔ فعال را در دید بیاور
+  document.querySelectorAll('.range-bar .range').forEach(function (r) {
+    var on = r.querySelector('a.on');
+    if (on && r.scrollWidth > r.clientWidth) r.scrollLeft += on.getBoundingClientRect().left - r.getBoundingClientRect().left - 8;
+  });
   document.querySelectorAll('.range-bar .range a').forEach(function (a) {
     if (a.id === 'rc-toggle') return;
     a.addEventListener('click', function (e) { if (ajaxNav(a.href)) e.preventDefault(); });

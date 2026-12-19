@@ -2591,3 +2591,36 @@ em.down{background:color-mix(in srgb,var(--bad-fg) 13%,transparent)}
   .proj-head > .side-c{width:100%;justify-content:flex-start}
   .proj-head h1{font-size:18px!important}
 }
+
+/* ═══ فیلترهای صفحهٔ تسک‌ها (.tk-filters) + دکمه‌های توگلِ هم‌قدِ فیلتر (.ftog) ═══
+   دسکتاپ: یک ردیف، فیلترها هم‌اندازه، توگل‌ها ته ردیف؛ موبایل: یک ردیفِ اسکرولی. */
+.tk-filters{flex-wrap:nowrap;gap:8px}
+.tk-filters > select,.tk-filters > .rs{flex:1 1 0;min-width:120px;max-width:230px}
+.tk-filters > select,.tk-filters .rs-btn{height:36px;box-sizing:border-box}
+.ftog{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 13px;border-radius:var(--r-sm);flex:none;
+  border:1px solid var(--stroke-soft);background:var(--fill);color:var(--text-dim);font-size:12.5px;white-space:nowrap;text-decoration:none;transition:var(--ease)}
+.ftog .ic{width:14px;height:14px;flex:none}
+.ftog:hover{color:var(--text);border-color:var(--stroke)}
+.ftog.on{background:var(--primary-soft);border-color:var(--primary-ring);color:var(--on-soft)}
+.ftog-bad .ic{color:var(--bad-fg)}
+.ftog-bad.on{background:color-mix(in srgb,var(--danger) 14%,transparent);border-color:color-mix(in srgb,var(--danger) 45%,transparent);color:var(--bad-fg)}
+@media(max-width:1100px) and (min-width:641px){ .tk-filters{flex-wrap:wrap} }
+@media(max-width:640px){
+  /* فیلترِ تسک‌ها: یک ردیفِ اسکرولی (منوی rich-select به body می‌رود، بریده نمی‌شود) */
+  .tk-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .tk-filters::-webkit-scrollbar{display:none}
+  .tk-filters > select,.tk-filters > .rs{flex:none;width:auto;min-width:140px;max-width:none}
+  /* نوارِ بازه: یک ردیفِ اسکرولی؛ پاپ‌آورِ «دلخواه» نسبت به .range-bar جا می‌گیرد تا اسکرول نبُردش */
+  .range-bar{gap:6px}
+  .range-bar .range{flex-wrap:nowrap;overflow-x:auto;min-width:0;scrollbar-width:none;max-width:100%;position:static!important;-webkit-overflow-scrolling:touch}
+  .range-bar .range::-webkit-scrollbar{display:none}
+  .range-bar .range a{flex:none;white-space:nowrap}
+  .range-bar .range-custom{inset-inline-end:auto;inset-inline-start:0;top:calc(100% + 6px)}
+  /* هدرِ موبایل در یک ردیف: منو · جستجو · ＋ · زنگوله · آواتار */
+  .topbar{flex-wrap:nowrap}
+  .topbar .search{order:0;flex:1 1 auto;flex-basis:auto;min-width:0;height:38px}
+  .topbar .search input{min-width:0;width:100%;font-size:12.5px!important}
+  .topbar #new-task{flex:none;width:38px;height:38px;padding:0;justify-content:center;font-size:17px}
+  .topbar .nt-lbl{display:none}
+}
+.tk-filters + .range-bar{margin-top:10px}
