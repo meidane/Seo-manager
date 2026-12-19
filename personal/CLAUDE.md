@@ -73,3 +73,5 @@ re-initِ بقیه). API: `note_add` (POST)، `note_edit` (PATCH/DELETE)، اس�
 `views.py` (رندرِ اولیه) · `api.py` (ptask_add/reorder + habit/goal + note_add/edit) ·
 `templates/personal/index.html` · `static/js/personal.js` · استایل: بلوکِ «فضای شخصی» ته
 `static/css/style.css` (+ استایلِ inlineِ باکسِ یادداشت در index.html).
+
+بورد /personal/api/board/ فقط admin و مسئول خودش. PATCH با version. ثبت /personal/api/capture/ با owner و UUID یکتا، تکرار امن. تست python manage.py test personal.

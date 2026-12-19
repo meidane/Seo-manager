@@ -12,6 +12,15 @@ from datetime import timedelta
 from django.conf import settings
 from django.db import models
 
+
+class CaptureReceipt(models.Model):
+    # Keep a receipt even after task deletion, so retries never resurrect work.
+    key = models.UUIDField(primary_key=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    organization = models.ForeignKey('accounts.Organization', on_delete=models.CASCADE)
+    task_id = models.PositiveBigIntegerField(null=True)
+
+
 from core.jalali import g2j
 
 

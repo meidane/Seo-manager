@@ -68,7 +68,7 @@ def _norm_url(u):
 
 # ───────────── خواندن ─────────────
 DEFAULT_COLS = ['id', 'title', 'project', 'assignee', 'type', 'status', 'planned', 'done', 'rm']
-EXTRA_COLS = {'description', 'estimate', 'spent', 'deadline', 'review', 'words', 'fields', 'needs_review', 'link'}
+EXTRA_COLS = {'time', 'occurrence', 'description', 'estimate', 'spent', 'deadline', 'review', 'words', 'fields', 'needs_review', 'link'}
 
 
 def task_filter(R, f, qs=None):
@@ -76,6 +76,8 @@ def task_filter(R, f, qs=None):
     from tasks.models import Task
     qs = qs if qs is not None else Task.objects.all()
     f = f or {}
+    if 'lane' in f or 'board' in f:
+        raise ToolError('فیلتر بورد فقط در tasks_query مجاز است. برای تغییر از شناسه‌ها استفاده کنید.')
     if f.get('ids'):
         qs = qs.filter(id__in=[int(x) for x in f['ids']])
     if f.get('project'):
@@ -117,6 +119,13 @@ def _row(t, cols):
     for c in cols:
         if c == 'id':
             out.append(t.id)
+        elif c == 'lane':
+            from personal.board import lane
+            out.append(lane(t))
+        elif c == 'time':
+            out.append(t.planned_time.strftime('%H:%M'))
+        elif c == 'occurrence':
+            out.append(getattr(t, 'occurrence', None))
         elif c == 'title':
             out.append(t.title)
         elif c == 'project':
@@ -162,11 +171,35 @@ def _row(t, cols):
     return out
 
 
+def _board_context(gate, req):
+    from personal.access import _is_admin
+    from personal.board import context
+    if not _is_admin(gate.user) or not gate.user.is_active or not req.membership or not req.membership.is_active:
+        raise ToolError('دسترسی فضای شخصی لازم است')
+    if not hasattr(req, '_board_context'):
+        req._board_context = context(req)
+    return req._board_context
+
+
 def tasks_query(gate, a):
     R = Resolver()
     from tasks.models import Task
     base = Task.objects.deleted() if a.get('deleted') else Task.objects.all()
-    qs = task_filter(R, a, base).select_related('project', 'assignee', 'type_def').prefetch_related('type_def__fields')
+    if a.get('board') or 'lane' in a:
+        from personal.board import LANES
+        me, private, _, ids = _board_context(gate, _req(gate))
+        base = base.filter(project_id__in=ids, assignee=me, status__in=['doing', 'todo'])
+        if a.get('project') == 'personal':
+            base = base.filter(project=private)
+            a = dict(a, project=None)
+        if 'lane' in a:
+            value = a['lane']
+            if value not in LANES:
+                raise ToolError('ستون نامعتبر است')
+            base = base.filter(status='doing') if value == 'doing' else base.filter(
+                status='todo', personal_lane=None if value == 'todo' else value)
+        a = dict(a, fields=list(dict.fromkeys([*(a.get('fields') or []), 'lane', 'time', 'estimate', 'occurrence'])))
+    qs = task_filter(R, {k: v for k, v in a.items() if k not in ('board', 'lane')}, base).select_related('project', 'assignee', 'type_def').prefetch_related('type_def__fields')
     total = qs.count()
     if a.get('count_only'):
         return {'total': total}
@@ -174,7 +207,13 @@ def tasks_query(gate, a):
              'id': 'id', '-id': '-id'}.get(a.get('order') or '-planned', '-planned_date')
     lim, off = min(int(a.get('limit') or 20), 200), int(a.get('offset') or 0)
     cols = DEFAULT_COLS + [c for c in (a.get('fields') or []) if c in EXTRA_COLS]
-    rows = [_row(t, cols) for t in qs.order_by(order, '-id')[off:off + lim]]
+    if a.get('board') or 'lane' in a:
+        cols.append('lane')
+    page = qs.order_by(order, '-id')[off:off + lim]
+    if 'occurrence' in cols:
+        from tasks.recurrence import numbered
+        page = numbered(page)
+    rows = [_row(t, cols) for t in page]
     return table(cols, rows, total=total, next_offset=off + lim if off + lim < total else None)
 
 
@@ -206,6 +245,20 @@ def _build(gate, req, R, item, defaults, task=None):
     from tasks.models import Task, TaskTypeDef
     it = {**(defaults or {}), **{k: v for k, v in item.items() if v is not None}}
     new = task is None
+    board_mode = it.get('board') or 'lane' in it
+    if board_mode:
+        me, private, kind, ids = _board_context(gate, req)
+        if not new and (task.assignee_id != me.pk or task.project_id not in ids or task.deleted_at or task.is_placeholder):
+            raise ToolError('تسک خارج از بورد شخصی است')
+        if new:
+            it.setdefault('project', 'personal')
+            it.setdefault('assignee', me.pk)
+        if it.get('project') == 'personal':
+            if not private or private.pk not in ids or not kind:
+                raise ToolError('پروژه یا نوع شخصی پیدا نشد')
+            if new:
+                it.setdefault('type', kind.pk)
+
     if new:
         if not it.get('title'):
             raise ToolError('title لازم است')
@@ -220,7 +273,7 @@ def _build(gate, req, R, item, defaults, task=None):
     if 'title' in it:
         data['title'] = str(it['title']).strip()[:255]
     if 'project' in it:
-        data['project'] = R.get('project', it['project'])
+        data['project'] = private.pk if board_mode and it['project'] == 'personal' else R.get('project', it['project'])
     if 'assignee' in it:
         data['assignee'] = R.get('colleague', it['assignee']) if it['assignee'] not in ('none', '') else None
     td = task.type_def if task.type_def_id else None
@@ -263,9 +316,23 @@ def _build(gate, req, R, item, defaults, task=None):
             patch[f.key] = _custom_value(f, v)
         data['custom_patch'] = patch
     apply_fields(task, data, req)
+    if board_mode and (task.project_id not in ids or task.assignee_id != me.pk):
+        raise ToolError('مسئول یا پروژه خارج از بورد است')
+    from personal.board import clock, set_lane
+    try:
+        if 'time' in it:
+            task.planned_time = clock(it['time'])
+        if 'lane' in it:
+            if 'status' in it and task.status != ('doing' if it['lane'] == 'doing' else 'todo'):
+                raise ToolError('وضعیت و ستون ناسازگارند')
+            set_lane(task, it['lane'])
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
     # تاریخ‌ها مستقیم (ISO یا شمسی)
     if 'planned' in it:
         task.planned_date = pdate(it['planned'])
+        if task.recurrence_id and not task.planned_date:
+            raise ToolError('تسک تکراری به تاریخ نیاز دارد')
     if 'deadline' in it:
         task.deadline = pdate(it['deadline'])
     if 'done' in it:
@@ -344,7 +411,8 @@ def tasks_save(gate, a, tool='tasks_save'):
         raise ToolError('items خالی است')
     if len(items) > 500:
         raise ToolError('حداکثر ۵۰۰ ردیف در هر فراخوانی')
-    dry = a.get('dry_run', False)
+    board_write = any(x.get('board') or 'lane' in x for x in [a.get('defaults') or {}, *items])
+    dry = a.get('dry_run', bool(board_write))
     req, R = _req(gate), Resolver()
     defaults = a.get('defaults') or {}
     results = []

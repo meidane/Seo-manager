@@ -5,11 +5,13 @@
 """
 from django.urls import path
 
-from . import api, views
+from . import api, views, board
 
 app_name = 'personal'
 
 urlpatterns = [
+    path('api/board/', board.board, name='board'),
+    path('api/capture/', board.capture, name='capture'),
     path('', views.PersonalDashboardView.as_view(), name='index'),
     path('api/tasks/', api.ptask_add, name='ptask_add'),
     path('api/tasks/reorder/', api.ptask_reorder, name='ptask_reorder'),

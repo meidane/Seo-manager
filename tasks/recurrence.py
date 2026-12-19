@@ -15,6 +15,23 @@ _COPY = [
 ]
 
 
+def numbered(tasks):
+    # Stable creation order, including deleted occurrences so later numbers never shift on soft delete.
+    rows = list(tasks or [])
+    series = {t.recurrence_id for t in rows if t.recurrence_id}
+    if series:
+        counts = {}
+        ranks = {}
+        for rule, pk in Task.all_objects.filter(recurrence_id__in=series).order_by('id').values_list('recurrence_id', 'id'):
+            counts[rule] = counts.get(rule, 0) + 1
+            ranks[pk] = counts[rule]
+        for t in rows:
+            if t.pk in ranks:
+                t.occurrence = ranks[t.pk]
+                t.display_title = f'{t.title} ({t.occurrence})'
+    return rows
+
+
 def _clone(src, planned_date, placeholder):
     data = {f: getattr(src, f) for f in _COPY}
     t = Task(**data)

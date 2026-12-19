@@ -278,3 +278,9 @@ def icon(name, cls='', title=''):
     t = f'<title>{escape(title)}</title>' if title else ''
     aria = '' if title else ' aria-hidden="true"'
     return mark_safe(f'<svg class="ic {escape(cls)}"{aria}>{t}<use href="{static("img/icons.svg")}?v={_asset_version()}#{escape(name)}"/></svg>')
+
+
+@register.filter
+def numbered_tasks(rows):
+    from tasks.recurrence import numbered
+    return numbered(rows)

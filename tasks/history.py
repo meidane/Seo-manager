@@ -9,6 +9,7 @@ from .models import TaskHistory
 
 # فیلدهای قابل‌ردیابی: نامِ فیلد → برچسبِ فارسی
 TRACKED = {
+    'personal_lane': 'ستون شخصی', 'planned_time': 'ساعت',
     'title': 'عنوان', 'status': 'وضعیت', 'project_id': 'پروژه', 'assignee_id': 'مسئول',
     'planned_date': 'تاریخ برنامه', 'done_date': 'تاریخ انجام', 'priority': 'اولویت',
     'needs_review': 'نیاز به بازبینی', 'estimate_minutes': 'تخمین زمان (دقیقه)',

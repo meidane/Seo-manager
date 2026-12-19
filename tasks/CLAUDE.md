@@ -641,3 +641,5 @@ processor + `api.running_timers`، منبعِ واحد) پر می‌شود — �
 
 ## TODO
 - نمایش مقادیر `custom` در جدول لیست/سینگل (فعلاً فقط در مودال).
+
+personal_lane اختیاری فقط future/idea؛ doing و todo از status. شماره نمایشی سری با tasks.recurrence.numbered برحسب id است، عنوان خام را عوض نکن.

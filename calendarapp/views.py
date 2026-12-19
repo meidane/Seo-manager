@@ -10,6 +10,8 @@ from django.views.generic import TemplateView
 
 from colleagues.models import Colleague
 from core.models import Holiday
+from core.jalali import format_jalali
+from tasks.recurrence import numbered
 from projects.access import accessible_project_ids
 from projects.models import Project
 from tasks.models import Task, TaskTypeDef
@@ -17,9 +19,11 @@ from tasks.models import Task, TaskTypeDef
 from .calendar_logic import build_month, month_bounds_gregorian, month_title
 
 
-def _filtered_tasks(request, start, end):
+def _filtered_tasks(request, start=None, end=None):
     # تقویم پیش‌نماهای تکرار را هم نشان می‌دهد (کم‌رنگ)
-    qs = Task.objects.with_placeholders().select_related('project', 'assignee', 'type_def').filter(planned_date__range=(start, end))
+    qs = Task.objects.with_placeholders().select_related('project', 'assignee', 'type_def')
+    if start:
+        qs = qs.filter(planned_date__range=(start, end))
     ids = accessible_project_ids(request)
     if ids is not None:
         qs = qs.filter(project_id__in=ids)
@@ -57,12 +61,12 @@ def _undated_tasks(request):
         qs = qs.filter(assignee_id=request.GET['assignee'])
     if request.GET.get('type_def'):
         qs = qs.filter(type_def_id=request.GET['type_def'])
-    return [t.to_dict() for t in qs.order_by('board_order', '-id')[:300]]
+    return [t.to_dict() for t in numbered(qs.order_by('board_order', '-id')[:300])]
 
 
 def _tasks_by_date(qs):
     grouped = defaultdict(list)
-    for t in qs:
+    for t in numbered(qs):
         grouped[t.planned_date].append(t.to_dict())
     # انجام‌شده‌ها ته سلول (طوسی)، بقیه بر اساس ساعت
     for day in grouped.values():
@@ -74,38 +78,53 @@ def _holiday_map(start, end):
     return {h.date: h.title for h in Holiday.objects.filter(is_off=True, date__range=(start, end))}
 
 
-def _virtual_recurrence(start, end):
-    """#۲: رخدادهای آینده‌ی قواعدِ تکرار را به‌صورت «مجازی» (بدون ساختِ رکورد) برای
-    نمایشِ محوِ کلِ ماه در تقویم برمی‌گرداند. تاریخ‌هایی که تسکِ واقعی دارند رد می‌شوند."""
-    from collections import defaultdict
-
-    from tasks.models import RecurrenceRule, Task
+def _virtual_recurrence(request, start, end):
+    from datetime import timedelta
+    from django.db.models import Q
+    from tasks.models import RecurrenceRule
     out = defaultdict(list)
-    for rule in RecurrenceRule.objects.filter(active=True):
-        tmpl = Task.all_objects.filter(recurrence=rule).order_by('planned_date').first()
-        if not tmpl:
-            continue
-        # نمایندهٔ سری برای بازکردنِ مودال از یک رخدادِ مجازی = نزدیک‌ترین رخدادِ غیرِ-انجام‌شده
-        rep = (Task.all_objects.filter(recurrence=rule).exclude(status=Task.DONE)
-               .order_by('planned_date').first() or tmpl)
-        real_dates = set(Task.all_objects.filter(recurrence=rule).values_list('planned_date', flat=True))
-        d, steps = rule.start_date, 0
-        while d <= end and steps < 400:
-            if rule.end_date and d > rule.end_date:
+    visible = _filtered_tasks(request)
+    rules = RecurrenceRule.objects.filter(
+        active=True, start_date__lte=end, pk__in=visible.order_by().values('recurrence_id')
+    ).filter(Q(end_date__isnull=True) | Q(end_date__gte=start))
+    rules = {r.pk: r for r in rules}
+    if not rules:
+        return out
+    # Only use the latest occurrence if it is visible under the same filters as real tasks.
+    latest, counts = {}, defaultdict(int)
+    for rid, pk in Task.all_objects.filter(recurrence_id__in=rules).order_by('id').values_list('recurrence_id', 'pk'):
+        latest[rid] = pk
+        counts[rid] += 1
+    reps = dict(visible.filter(recurrence_id__in=rules).exclude(status='done').order_by('-id').values_list('recurrence_id', 'id'))
+    holidays = set(Holiday.objects.filter(is_off=True, date__lte=end).values_list('date', flat=True))
+    for tmpl in visible.filter(pk__in=latest.values()):
+        rule = rules[tmpl.recurrence_id]
+        rep = reps.get(rule.pk, tmpl.pk)
+        d, n = tmpl.planned_date, counts[rule.pk]
+        while d and d < end and (not rule.count or n < rule.count):
+            nxt = rule.raw_next_date(d)
+            if nxt <= d:
                 break
-            if d >= start and d not in real_dates:
+            if rule.skip_holidays:
+                for _ in range(14):
+                    if rule._jwd(nxt) != 6 and nxt not in holidays:
+                        break
+                    nxt += timedelta(days=1)
+            d, n = nxt, n + 1
+            if d > end or (rule.end_date and d > rule.end_date):
+                break
+            if d >= start:
                 vd = tmpl.to_dict()
                 vd.update(id=None, virtual=True, is_placeholder=True, done=False,
-                          overdue=False, series_task_id=rep.id)
+                          title=f'{tmpl.title} ({n})', planned_date_iso=d.isoformat(),
+                          planned_date_fa=format_jalali(d), overdue=False, series_task_id=rep)
                 out[d].append(vd)
-            d = rule.raw_next_date(d)
-            steps += 1
     return out
 
 
-def _merge_virtual(tbd, start, end):
+def _merge_virtual(request, tbd, start, end):
     """رخدادهای مجازی تکرار را ته سلولِ هر روز اضافه می‌کند."""
-    for d, items in _virtual_recurrence(start, end).items():
+    for d, items in _virtual_recurrence(request, start, end).items():
         tbd.setdefault(d, []).extend(items)
     return tbd
 
@@ -155,7 +174,7 @@ def calendar_api(request):
     jyear, jmonth = _resolve_ym(request)
     start, end = month_bounds_gregorian(jyear, jmonth)
     qs = _filtered_tasks(request, start, end)
-    cells = build_month(jyear, jmonth, _merge_virtual(_tasks_by_date(qs), start, end), _holiday_map(start, end))
+    cells = build_month(jyear, jmonth, _merge_virtual(request, _tasks_by_date(qs), start, end), _holiday_map(start, end))
     resp = {'year': jyear, 'month': jmonth, 'title': month_title(jyear, jmonth), 'days': cells}
     if request.GET.get('undated'):
         resp['undated'] = _undated_tasks(request)
@@ -235,7 +254,7 @@ def day_api(request):
     except (ValueError, TypeError):
         return JsonResponse({'tasks': []})
     qs = _filtered_tasks(request, d, d)
-    tasks = [t.to_dict() for t in qs]
+    tasks = [t.to_dict() for t in numbered(qs)]
     tasks.sort(key=lambda x: (x['done'], x['time']))
     return JsonResponse({'date': d.isoformat(), 'tasks': tasks})
 
