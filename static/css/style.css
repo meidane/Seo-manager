@@ -1342,7 +1342,7 @@ button:disabled, .btn:disabled{opacity:.6;cursor:not-allowed}
 #bulkbar{z-index:60}
 #bulkbar .rs-menu{top:auto;bottom:calc(100% + 6px)}
 
-/* ستونِ «شرح سند» — همیشه تک‌خطی، دکمهٔ تفکیک (⑂) کنارِ متن می‌ماند نه خطِ دوم */
+/* ستونِ «شرح سند» — دوخطیِ ریز (بلوکِ آخرِ فایل)، دکمهٔ تفکیک (⑂) گوشهٔ سلول */
 table.sheet td.tx-desc{text-align:right;white-space:nowrap;max-width:240px}
 .tx-desc-tx{display:inline-block;max-width:180px;overflow:hidden;text-overflow:ellipsis;
   white-space:nowrap;vertical-align:middle}
@@ -2764,3 +2764,16 @@ td.is-zero{color:var(--text-faint)!important;font-weight:400!important}
 .topt-bar .topt{height:28px;padding:0 10px;font-size:12px}
 .topt-bar .topt svg{width:13px;height:13px}
 @media(max-width:560px){.tm-chip,.tm-chip-est,.tm-chip-stars,.tm-chip-rs{flex:0 0 auto}.tm-chip-stars{justify-content:flex-start}}
+/* تراکنش‌ها: شرحِ سند دوخطیِ ریز (بیشتر = «…»)؛ پیشنهادِ AI/MCP زیرِ توضیحِ خودمان (هر دو دیده شوند، نه روی هم) */
+table.sheet td.tx-desc{white-space:normal}
+table.sheet td.tx-desc{display:table-cell}
+.tx-desc-tx{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;max-width:none;
+  font-size:11px;line-height:1.45;overflow:hidden;overflow-wrap:anywhere;color:var(--text-dim);vertical-align:middle}
+td.tx-desc{position:relative;padding-inline-end:28px!important}
+td.tx-desc .tx-split-btn{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);margin:0}
+.sheet td:has(> .ai-sug){vertical-align:top}
+.sheet td > .ai-sug{position:static;inset:auto;margin-top:3px;padding:2px 4px;align-items:flex-start;gap:4px;min-width:200px;background:var(--primary-soft)}
+.sheet td > .ai-sug .ai-sug-txt{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  font-size:10.5px;line-height:1.45;overflow-wrap:anywhere;align-self:center}
+.sheet td > .ai-sug .ai-ok,.sheet td > .ai-sug .ai-no,.sheet td > .ai-sug .ai-view{width:20px;height:20px}
+.sheet td:has(> .ai-sug) > .tx-f[data-f="note"]{height:24px;font-size:12px}
