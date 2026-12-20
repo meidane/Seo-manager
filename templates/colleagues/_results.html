@@ -20,7 +20,7 @@
               <td>{% if c.is_active %}<span class="tag t-ok">فعال</span>{% else %}<span class="tag t-mute">غیرفعال</span>{% endif %}</td>
             </tr>
             {% if c.wt_today %}
-            <tr class="wt-subrow"><td colspan="20" style="padding:0 14px 12px">{% include "colleagues/_attendance_day.html" with day=c.wt_today %}</td></tr>
+            <tr class="wt-subrow"><td colspan="20" style="padding:0 14px 12px">{% include "colleagues/_attendance_day.html" with day=c.wt_today compact=1 %}</td></tr>
             {% endif %}
           {% endfor %}
         </tbody>

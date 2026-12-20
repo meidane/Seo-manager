@@ -24,6 +24,7 @@
     {% endfor %}
   </div>
 
+  {% if not compact %}
   {% if day.sum_words %}<div class="wt-words">تعداد کلمات : <b>{{ day.sum_words|fa_digits }}</b></div>{% endif %}
 
   {% if day.apps %}
@@ -32,5 +33,6 @@
       <span class="wt-app" title="{{ a.name }}">{% if a.icon %}<img src="{{ a.icon }}" alt="">{% else %}<i>{{ a.name|slice:":1"|upper }}</i>{% endif %}<b>{{ a.sec|sec_hm }}</b><span>{{ a.name }}</span></span>
     {% endfor %}
   </div>
+  {% endif %}
   {% endif %}
 </div>
