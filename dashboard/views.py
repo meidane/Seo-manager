@@ -79,20 +79,9 @@ class DashboardView(LoginRequiredMixin, DateRangeMixin, TemplateView):
             from finance.models import BankAccount
             ctx['cards']['balance'] = sum(b.balance for b in BankAccount.objects.filter(is_active=True))
 
-        # ── ردیف ۲: نوار هشدارها ──
-        projects_with_plan = set(
-            task_qs.filter(planned_date__range=(start, end))
-            .values_list('project_id', flat=True)
-        )
-        active_ids = set(project_qs.filter(status=Project.ACTIVE).values_list('id', flat=True))
-        no_plan = len(active_ids - projects_with_plan)
-        done_no_link = task_qs.filter(done_q, published_url='').count()
-        unreviewed = task_qs.filter(
-            status__in=[Task.DONE, Task.PENDING], review_status=Task.UNREVIEWED
-        ).filter(reviewable_q(self.request)).count()
-
-        ctx['alerts'] = {'overdue': overdue, 'no_plan': no_plan,
-                         'done_no_link': done_no_link, 'unreviewed': unreviewed}
+        # ── ردیف ۲: جعبه‌های مدیریتی (تیم برای مدیر/مالک، کارهای خودم برای بقیه) ──
+        from .manage_alerts import management_boxes
+        ctx['manage_boxes'] = management_boxes(self.request, task_qs, today=today)
 
         # ── ردیف ۳: جدول وضعیت پروژه‌ها (یک کوئری با annotate شرطی) ──
         projects = list(project_qs.filter(status=Project.ACTIVE).annotate(

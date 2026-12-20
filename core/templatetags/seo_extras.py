@@ -242,7 +242,7 @@ def hm(value):
 def min_hm(value):
     """دقیقه → «HH:MM» با ارقامِ لاتین (برای ساعتِ کاریِ حضورغیاب)."""
     try:
-        m = int(value or 0)
+        m = max(int(float(value or 0)), 0)
     except (ValueError, TypeError):
         return '00:00'
     return f'{m // 60:02d}:{m % 60:02d}'

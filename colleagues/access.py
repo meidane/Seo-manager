@@ -60,3 +60,16 @@ def can_manage_colleague(request, target):
         return False
     my_colleague = getattr(request.user, 'colleague', None)
     return bool(my_colleague and target.id in all_subordinate_ids(my_colleague))
+
+
+def attendance_visible_ids(request):
+    """همکارانی که حضورغیاب/گزارشِ کارشان را این کاربر می‌بیند: `manage_people` یا مالک →
+    همه (`None`)؛ سرپرست → خودش + همهٔ زیرمجموعه‌ها؛ بقیه → فقط خودش (مثلِ worktracker که
+    کاربرِ عادی فقط خودش را می‌بیند و is_staff همه را)."""
+    m = getattr(request, 'membership', None)
+    if m and (m.role == 'owner' or m.can('manage_people')):
+        return None
+    me = getattr(request.user, 'colleague', None)
+    if not me:
+        return set()
+    return {me.id} | all_subordinate_ids(me)

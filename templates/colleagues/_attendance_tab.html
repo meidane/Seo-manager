@@ -1,0 +1,35 @@
+{% load seo_extras %}
+{% comment %}
+تبِ «حضور غیاب»ِ سینگلِ فرد — عینِ پروفایلِ worktracker: سه کارتِ ماهِ جاری (جمع کارکرد /
+کسر و اضافه کار / مرخصی) + میانگینِ غیرفعالی + جمعِ برنامه‌ها + روزها + «بیشتر».
+از `colleagues.views.attendance_fragment` (تنبل، با fetch).
+{% endcomment %}
+{% if not wt_username %}
+  <div class="wt-notcfg">نام‌کاربریِ حضورغیابِ این فرد ثبت نشده — از «ویرایش» فیلدِ «اتصال به حضورغیاب» را پر کن.</div>
+{% elif not wt_configured %}
+  <div class="wt-notcfg">اتصال به سامانهٔ حضورغیاب پیکربندی نشده (WORKTRACKER_BASE_URL / TOKEN).</div>
+{% elif not wt_detail %}
+  <div class="wt-notcfg">داده‌ای از سامانهٔ حضورغیاب دریافت نشد (سامانه در دسترس نیست یا کاربر «{{ wt_username }}» یافت نشد).</div>
+{% else %}
+  {% with m=wt_detail.month %}
+  {% if m %}
+  <div class="wt-month">
+    <div class="wt-mcard wt-m-worked"><span>جمع کارکرد ماه</span><b>{{ m.sum_worked|fa_digits }}</b><small>ساعت</small></div>
+    <div class="wt-mcard wt-m-left {% if m.left_time|slice:':1' == '-' %}neg{% endif %}"><span>کسر و اضافه کار</span><b dir="ltr">{{ m.left_time|fa_digits }}</b><small>ساعت</small></div>
+    <div class="wt-mcard wt-m-leave"><span>مرخصی</span><b>{{ m.sum_vocation|fa_digits }}</b><small>ساعت</small></div>
+  </div>
+  <div class="wt-avg">میانگین غیرفعالی : <b>{{ m.average_inactive|fa_digits }}</b></div>
+  {% if m.apps_list %}
+  <div class="wt-apps wt-apps-sum">
+    {% for a in m.apps_list %}<span class="wt-app" title="{{ a.name }}">{% if a.icon %}<img src="{{ a.icon }}" alt="">{% else %}<i>{{ a.name|slice:":1"|upper }}</i>{% endif %}<b>{{ a.sec|sec_hm }}</b><span>{{ a.name }}</span></span>{% endfor %}
+  </div>
+  {% endif %}
+  {% endif %}
+  {% endwith %}
+  <div class="wt-days">
+    {% for day in wt_detail.days %}
+      <div class="wt-dayc">{% include "colleagues/_attendance_day.html" with day=day %}</div>
+    {% endfor %}
+  </div>
+  {% if more_days %}<button type="button" class="wt-more" data-days="{{ more_days }}">بیشتر</button>{% endif %}
+{% endif %}

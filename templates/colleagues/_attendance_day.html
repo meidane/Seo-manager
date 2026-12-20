@@ -1,32 +1,35 @@
 {% load seo_extras %}
-{# تایم‌لاینِ یک روزِ حضورغیاب — همان طرحِ worktracker. ورودی: `day` (خروجیِ API). #}
+{% comment %}
+یک روزِ حضورغیاب — عینِ کارتِ worktracker (ردیفِ بالا: عنوان + جمعِ کارکرد + بی‌فعالیتی،
+تایم‌لاینِ ۲۴ساعته، تعداد کلمات، برنامه‌ها با آیکن/زمان/نام).
+ورودی: `day` (خروجیِ `colleagues/worktracker.prepare_day`) و اختیاری `title` (متنِ سمتِ راست؛
+پیش‌فرض برچسبِ روز + وضعیت)، `no_head` (ردیفِ بالا را صفحهٔ صدا‌زننده خودش می‌سازد).
+{% endcomment %}
 <div class="wt-day">
+  {% if not no_head %}
   <div class="wt-row">
-    <div class="wt-sum wt-sum-r">
-      <span class="wt-chip">{{ day.sum_minutes|min_hm }} ساعت</span>
-      {% if day.sum_inactive %}<span class="wt-chip wt-in">بی‌فعالیتی {{ day.sum_inactive|min_hm }}</span>{% endif %}
+    <div class="wt-when">
+      {% if title %}{{ title }}{% else %}<b>{{ day.label }}</b>{% endif %}
+      {% if day.status %}<span class="wt-status">{{ day.status }}</span>{% endif %}
     </div>
-    {% if day.start %}<div class="wt-startend">{{ day.start|fa_digits }}{% if day.end %} – {{ day.end|fa_digits }}{% elif day.online %} – اکنون{% endif %}</div>{% endif %}
+    <span class="wt-chip" title="جمعِ کارکرد">{{ day.sum_minutes|min_hm }} ساعت</span>
+    <span class="wt-chip wt-in" title="بی‌فعالیتی">{{ day.sum_inactive|min_hm }} ساعت</span>
   </div>
+  {% endif %}
 
   <div class="wt-timeline" title="۲۴ ساعتِ شبانه‌روز">
     {% for r in day.records %}
       <div class="wt-seg" style="inset-inline-start:{{ r.start_p }}%;width:{{ r.width }}%" title="{{ r.start }}{% if r.end != 'null' %} – {{ r.end }}{% endif %}"></div>
-      {% for it in r.inactive_times %}<div class="wt-seg wt-inact" style="inset-inline-start:{{ it.start_p }}%;width:{{ it.width }}%"></div>{% endfor %}
-    {% empty %}
-      <div class="wt-empty">فعالیتی ثبت نشده</div>
+      {% for it in r.inactive_times %}<div class="wt-seg wt-inact" style="inset-inline-start:{{ it.start_p }}%;width:{{ it.width }}%" title="بی‌فعالیتی {{ it.start }} – {{ it.end }}"></div>{% endfor %}
     {% endfor %}
   </div>
 
-  {% if day.sum_words %}<div class="wt-words">تعداد کلمات : {{ day.sum_words|fa_digits }}</div>{% endif %}
+  {% if day.sum_words %}<div class="wt-words">تعداد کلمات : <b>{{ day.sum_words|fa_digits }}</b></div>{% endif %}
 
-  {% if day.app_records or day.website_records %}
+  {% if day.apps %}
   <div class="wt-apps">
-    {% for name, a in day.app_records.items %}
-      <span class="wt-app" title="{{ a.name }}">{% if a.icon and a.icon != 'null' %}<img src="{{ a.icon }}" alt="">{% endif %}<b>{{ a.total|sec_hm }}</b></span>
-    {% endfor %}
-    {% for name, a in day.website_records.items %}
-      <span class="wt-app" title="{{ a.name }}">{% if a.icon and a.icon != 'null' %}<img src="{{ a.icon }}" alt="">{% endif %}<b>{{ a.total|sec_hm }}</b></span>
+    {% for a in day.apps %}
+      <span class="wt-app" title="{{ a.name }}">{% if a.icon %}<img src="{{ a.icon }}" alt="">{% else %}<i>{{ a.name|slice:":1"|upper }}</i>{% endif %}<b>{{ a.sec|sec_hm }}</b><span>{{ a.name }}</span></span>
     {% endfor %}
   </div>
   {% endif %}

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load seo_extras %}
+{% block title %}حضور و غیاب{% endblock %}
+
+{% block content %}
+  <section class="card glass wt-clock">
+    <strong id="wt-now">--:--:--</strong>
+    <span id="wt-date"></span>
+  </section>
+
+  {% if not wt_configured %}
+    <section class="card glass"><div class="wt-notcfg">اتصال به سامانهٔ حضورغیاب پیکربندی نشده (WORKTRACKER_BASE_URL / TOKEN).</div></section>
+  {% elif not items %}
+    <section class="card glass"><div class="wt-notcfg">هیچ فردی به حضورغیاب وصل نیست — در «ویرایشِ» هر فرد، نام‌کاربریِ worktracker را وارد کن.</div></section>
+  {% else %}
+  <section class="card glass wt-board">
+    {% for it in items %}
+      <a class="wt-emp" href="{{ it.c.get_absolute_url }}">
+        <div class="wt-emp-h">
+          <span class="wt-avwrap {% if it.wt.online %}online{% endif %}">{% if it.c.avatar %}<img src="{{ it.c.avatar.url }}" alt="">{% elif it.wt.image %}<img src="{{ it.wt.image }}" alt="">{% else %}<span class="fb" style="background:color-mix(in srgb,{{ it.c.color }} 22%,transparent);color:{{ it.c.color }}">{{ it.c.initials }}</span>{% endif %}<i class="wt-dot"></i></span>
+          <div class="wt-emp-n">
+            <strong>{{ it.c.full_name }}</strong>
+            <span class="wt-status">{% if it.wt.status %}{{ it.wt.status }}{% else %}امروز فعالیتی ثبت نشده{% endif %}</span>
+          </div>
+          {% if it.wt %}
+          <span class="wt-chip" title="جمعِ کارکرد">{{ it.wt.sum_minutes|min_hm }} ساعت</span>
+          <span class="wt-chip wt-in" title="بی‌فعالیتی">{{ it.wt.sum_inactive|min_hm }} ساعت</span>
+          {% endif %}
+          <div class="wt-emp-tasks" title="کارِ ثبت‌شده در پنل امروز (تسک‌های انجام‌شده + تایمرها)">
+            <span>{{ it.tasks.done|fa_digits }} تسک انجام‌شده</span>
+            <span>تایمر {{ it.tasks.minutes|min_hm }}</span>
+            {% if it.tasks.ratio is not None %}<span class="wt-ratio {% if it.tasks.ratio < 50 %}low{% elif it.tasks.ratio >= 80 %}good{% endif %}">مفید {{ it.tasks.ratio|fa_digits }}٪</span>{% endif %}
+          </div>
+        </div>
+        {% if it.wt %}
+          {% include "colleagues/_attendance_day.html" with day=it.wt no_head=1 %}
+        {% else %}
+          <div class="wt-notcfg">داده‌ای از سامانهٔ حضورغیاب نیامد (نام‌کاربری: {{ it.c.worktracker_username }}).</div>
+        {% endif %}
+        {% if it.tasks.running %}<div class="wt-running">{% icon 'play' %} در حال کار روی: {{ it.tasks.running }}</div>{% endif %}
+      </a>
+    {% endfor %}
+  </section>
+  <p class="wt-note">«مفید» = زمانِ تایمرِ تسک‌های امروز نسبت به ساعتِ کارکردِ حضورغیاب. زیرِ ۵۰٪ یعنی حاضر بوده ولی کارِ کمی در پنل ثبت کرده.</p>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){const n=document.getElementById('wt-now'),d=document.getElementById('wt-date');
+  const fmt=new Intl.DateTimeFormat('fa-IR-u-ca-persian-nu-latn',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  function t(){const x=new Date();n.textContent=x.toLocaleTimeString('en-GB',{hour12:false});d.textContent=fmt.format(x);}
+  t();setInterval(t,1000);})();
+</script>
+{% endblock %}

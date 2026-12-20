@@ -8,13 +8,17 @@
 
 ## بخش‌ها (context)
 - `cards` — انجام/باقی/عقب/کلمات/مالی + درصد مقایسه با بازه‌ی قبل (`get_previous_range`)
-- `alerts` — عقب‌افتاده، پروژه‌ی بدون‌برنامه، انجام‌شده بدون لینک، بازبینی‌نشده (شرطی)
+- `manage_boxes` — **جعبه‌های مدیریتی** از `dashboard/manage_alerts.py: management_boxes` (منبعِ واحد؛ MCP هم
+  می‌خواند): تیم (مالک/`manage_people`/دارای زیرمجموعه) = عقب‌افتادهٔ ۳روزه، تایمرِ ۴ساعته، بازبینیِ معطلِ ۲۴ساعته،
+  بی‌مسئول، بی‌تاریخ، در حال انجامِ بی‌حرکت، انجام‌شده بدونِ زمان، بیشتر از تخمین، افرادِ بی‌کارِ امروز، پروژهٔ بدونِ
+  برنامه؛ بقیه = همین‌ها فقط برای خودش + «سررسیدِ امروز». هر جعبه ۵ مورد + «مشاهدهٔ همه (N)»؛ کلیک = مودالِ تسک.
+  (نوارِ قدیمیِ `alerts` حذف شد.)
 - `projects` + `project_columns` — annotate شرطی + مرتب‌سازی بدترین‌بالا (state)؛ ستون‌های
   جدول از `core.columns.get_columns('projects','dashboard')` می‌آیند، رندر با `{% column_cell %}`
   (تمپلیت `templates/dashboard/index.html`). تنظیم در `/settings/columns/`.
 - `colleagues` + `colleague_columns` — annotate planned/done/words/minutes/overdue؛ همان
   الگوی ستونِ سفارشی‌سازی‌شده (جدول `colleagues`، محل `dashboard`).
-- `review_feed` / `alerts.unreviewed` — از `tasks.queries.reviewable_q(request)` می‌آیند
+- `review_feed` — از `tasks.queries.reviewable_q(request)` می‌آیند
   (همان معیارِ `TaskReviewView`)، **نه** `published_url` خالی/پر (باگِ قبلی: فیلترِ
   `.exclude(published_url='')` مالِ سئوی هارد‌کدِ قدیمی بود؛ چون انواعِ سفارشیِ جدید اصلاً
   `published_url` پر نمی‌کنند، همیشه خالی می‌ماند — فیدِ بازبینی هیچ‌وقت چیزی نشان نمی‌داد).

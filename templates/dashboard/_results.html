@@ -28,13 +28,25 @@
     {% endif %}
   </div>
 
-  {# ── ردیف ۲: نوار هشدارها (فقط وقتی مصداق دارند) ── #}
-  <div class="alerts">
-    {% if alerts.overdue %}<a href="{% url 'tasks:list' %}?overdue=1" class="alert a-red"><b>{{ alerts.overdue|fa_digits }} تسک</b> عقب‌افتاده <span class="arw">←</span></a>{% endif %}
-    {% if alerts.no_plan %}<a href="{% url 'projects:list' %}" class="alert a-org"><b>{{ alerts.no_plan|fa_digits }} پروژه‌ی فعال</b> بدون تسک برنامه‌ریزی‌شده <span class="arw">←</span></a>{% endif %}
-    {% if alerts.done_no_link %}<a href="{% url 'tasks:review' %}" class="alert a-yel"><b>{{ alerts.done_no_link|fa_digits }} تسک</b> انجام‌شده بدون لینک انتشار <span class="arw">←</span></a>{% endif %}
-    {% if alerts.unreviewed %}<a href="{% url 'tasks:review' %}" class="alert a-blu"><b>{{ alerts.unreviewed|fa_digits }} محتوا</b> منتشر شده و بازبینی‌نشده <span class="arw">←</span></a>{% endif %}
+  {# ── ردیف ۲: جعبه‌های مدیریتی (dashboard/manage_alerts.py) — هر جعبه ۵ مورد + «مشاهدهٔ همه» ── #}
+  {% if manage_boxes %}
+  <div class="mbox-grid">
+    {% for b in manage_boxes %}
+    <section class="mbox glass mbox-{{ b.tone }}" data-mbox>
+      <div class="mbox-h" title="{{ b.hint }}"><h4>{{ b.title }}</h4><span class="mbox-n">{{ b.total|fa_digits }}</span></div>
+      <ul>
+        {% for it in b.items %}
+        <li{% if forloop.counter > 5 %} class="mbox-more" hidden{% endif %}>
+          {% if it.task_id %}<a href="#" data-open-task="{{ it.task_id }}">{{ it.title }}</a>{% else %}<a href="{{ it.url }}">{{ it.title }}</a>{% endif %}
+          {% if it.meta %}<small>{{ it.meta }}</small>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% if b.total > 5 %}<button type="button" class="mbox-all" data-label="مشاهدهٔ همه ({{ b.total|fa_digits }})">مشاهدهٔ همه ({{ b.total|fa_digits }})</button>{% endif %}
+    </section>
+    {% endfor %}
   </div>
+  {% endif %}
 
   {# ── ردیف ۳: وضعیت پروژه‌ها ── #}
   <section class="card glass">

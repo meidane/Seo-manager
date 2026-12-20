@@ -134,9 +134,16 @@ worktracker_username`) + `Colleague.birth_date`. seo-manager فقط **می‌خ�
 - **کلاینت:** `colleagues/worktracker.py` — `today_all()` (خلاصه‌ی امروزِ همه، کشِ ۶۰ثانیه)
   و `user_detail(username, days)`. اگر `WORKTRACKER_BASE_URL/TOKEN` (settings/env) خالی
   یا سامانه در دسترس نباشد، **بی‌صدا خالی برمی‌گردد** (روی هستهٔ سیستم بی‌اثر).
-- **تبِ «حضور غیاب»** = تبِ **اولِ** سینگلِ همکار (`ColleagueDetailView.wt_detail`)، تایم‌لاینِ
-  چند روزِ اخیر با پارشالِ `colleagues/_attendance_day.html` (همان طرحِ worktracker:
-  نوارِ آبی/بی‌فعالیتی، جمع ساعت، شروع/پایان، تعداد کلمات، آیکنِ برنامه‌ها).
+- **ظاهر = عینِ worktracker** (داشبورد + پروفایلِ خودش). دادهٔ خام با `worktracker.prepare_day` آماده می‌شود
+  (برچسبِ «شنبه 1405/09/28»، متنِ «شروع کار از/آخرین فعالیت از … تا …»، برنامه‌ها+سایت‌ها در `apps`) و با
+  پارشالِ واحدِ `colleagues/_attendance_day.html` رندر می‌شود (`no_head` = ردیفِ بالا را صدا‌زننده می‌سازد).
+- **صفحهٔ «حضور و غیاب»** `/colleagues/attendance/` (`AttendanceBoardView`، لینکِ سایدبار وقتی پیکربندی شده):
+  کارتِ امروزِ هر فرد + کارِ ثبت‌شده در پنل (`_today_task_stats`: تسکِ انجام‌شدهٔ امروز، زمانِ تایمر، «مفید ٪» =
+  تایمر/ساعتِ کارکرد). دیدن: `colleagues/access.py: attendance_visible_ids` (مالک/`manage_people` همه، سرپرست
+  خودش+زیرمجموعه، بقیه خودش).
+- **تبِ «حضور غیاب»** = تبِ اولِ سینگلِ همکار، **تنبل** از `attendance_fragment` (`/colleagues/<pk>/attendance/?days=`،
+  «بیشتر» تا ۳۱ روز) با `_attendance_tab.html`: کارت‌های ماه (`month` از API: جمع کارکرد/کسر و اضافه کار/مرخصی) +
+  میانگینِ غیرفعالی + جمعِ برنامه‌ها + روزها. `user_detail` کشِ ۶۰ثانیه دارد.
 - **لیستِ همکاران:** زیرِ هر فرد یک ردیفِ حضورِ امروز (`c.wt_today`) + نشانگرِ آنلاین
   (سبز) روی آواتار.
 - **سایدبار، بخشِ «همکاران»** (آخرِ منو): `colleagues/context_processors.sidebar_attendance`
@@ -144,7 +151,7 @@ worktracker_username`) + `Colleague.birth_date`. seo-manager فقط **می‌خ�
   نام، آخرین تسکِ انجام‌شده (هاور: تاریخ)، مینی‌تایم‌لاین + جمع ساعت + شروع/پایان (هاور).
 - ساختار/APIِ worktracker: **repoِ مجزا** `meidane/worktracker` (شاخهٔ `claude/attendance-api`)
   — `CLAUDE.md`ی همان‌جا. اندپوینت‌ها: `GET /api/attendance/today/` و
-  `/api/attendance/user/<username>/` (هدرِ `Authorization: Token <WORKTRACKER_API_TOKEN>`).
+  `/api/attendance/user/<username>/?days=N` (+ کلیدِ `month`؛ شاخهٔ `claude/attendance-month` در worktracker) (هدرِ `Authorization: Token <WORKTRACKER_API_TOKEN>`).
 - فیلترها/فرمتِ زمان: `seo_extras: min_hm`(دقیقه→HH:MM)، `sec_hm`(ثانیه→HH:MM).
 
 ## نکته

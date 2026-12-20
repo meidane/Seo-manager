@@ -7,3 +7,17 @@
 
   <div data-range-scope>{% include "dashboard/_results.html" %}</div>
 {% endblock %}
+
+{% block scripts %}
+<script>
+// جعبه‌های مدیریتی: باز کردنِ تسک در مودال + «مشاهدهٔ همه» (delegated؛ پارشالِ بازه عوض می‌شود)
+document.addEventListener('click', e => {
+  const t = e.target.closest('.mbox [data-open-task]');
+  if (t) { e.preventDefault(); if (window.openTask) window.openTask(+t.dataset.openTask); return; }
+  const b = e.target.closest('.mbox-all'); if (!b) return;
+  const box = b.closest('[data-mbox]'), open = box.classList.toggle('open');
+  box.querySelectorAll('.mbox-more').forEach(li => li.hidden = !open);
+  b.textContent = open ? 'بستن' : b.dataset.label;
+});
+</script>
+{% endblock %}

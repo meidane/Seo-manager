@@ -212,11 +212,7 @@ class ColleagueDetailView(LoginRequiredMixin, DateRangeMixin, DetailView):
             Q(planned_date__range=(start, end)) | done_q).order_by('-planned_date')[:40]
         ctx['page_title'] = c.full_name
 
-        # ── حضورغیاب (worktracker): جزئیاتِ چند روزِ اخیر برای تبِ اولِ صفحه ──
-        from . import worktracker as wt
-        ctx['wt_configured'] = wt.is_configured()
-        ctx['wt_username'] = c.worktracker_username
-        ctx['wt_detail'] = wt.user_detail(c.worktracker_username, days=7) if c.worktracker_username else None
+        # حضورغیاب (worktracker): تبِ اول تنبل از `attendance_fragment` لود می‌شود.
 
         from accounts.models import Invite, Membership
         org = getattr(self.request, 'organization', None)
@@ -436,3 +432,69 @@ def colleague_revoke_invite(request, pk):
         raise PermissionDenied('دسترسیِ این فرد را نداری')
     Invite.objects.filter(colleague=colleague, status=Invite.PENDING).delete()
     return JsonResponse({'ok': True})
+
+
+# ── حضورغیاب (worktracker) — عینِ داشبورد و پروفایلِ خودِ worktracker ──
+def _today_task_stats(colleague_ids):
+    """برای هر همکار: تسک‌های انجام‌شدهٔ امروز + زمانِ تایمرشان (به‌اضافهٔ تایمرِ در حالِ اجرا)
+    تا کنارِ ساعتِ حضور «حاضر بوده ولی کاری ثبت نکرده» دیده شود. کارِ شخصی حساب نمی‌شود."""
+    from django.utils import timezone
+    today = timezone.localdate()
+    now = timezone.now()
+    out = {i: {'done': 0, 'minutes': 0, 'running': None} for i in colleague_ids}
+    base = Task.objects.filter(assignee_id__in=colleague_ids, project__personal_owner__isnull=True)
+    for r in (base.filter(status__in=[Task.DONE, Task.PENDING], done_date=today)
+              .values('assignee_id').annotate(n=Count('id'), m=Sum('spent_minutes'))):
+        out[r['assignee_id']].update(done=r['n'], minutes=r['m'] or 0)
+    for t in base.filter(timer_started_at__isnull=False).only('id', 'title', 'assignee_id', 'timer_started_at'):
+        o = out[t.assignee_id]
+        o['minutes'] += max(int((now - t.timer_started_at).total_seconds() // 60), 0)
+        o['running'] = t.title
+    return out
+
+
+class AttendanceBoardView(LoginRequiredMixin, View):
+    """«حضور و غیاب»: کارتِ امروزِ هر فرد (عینِ صفحهٔ اولِ worktracker) + کارِ ثبت‌شده در پنل."""
+
+    def get(self, request):
+        from django.shortcuts import render
+        from . import worktracker as wt
+        from .access import attendance_visible_ids
+        ids = attendance_visible_ids(request)
+        qs = Colleague.objects.filter(status=Colleague.ACTIVE).exclude(worktracker_username='')
+        if ids is not None:
+            qs = qs.filter(id__in=ids)
+        cols = list(qs.order_by('full_name'))
+        today = wt.today_all() if cols else {}
+        stats = _today_task_stats([c.id for c in cols])
+        items = []
+        for c in cols:
+            d = today.get(c.worktracker_username)
+            s = stats.get(c.id)
+            if d and d.get('sum_minutes'):
+                s['ratio'] = min(round(s['minutes'] * 100 / d['sum_minutes']), 999)
+            items.append({'c': c, 'wt': d, 'tasks': s})
+        items.sort(key=lambda x: (not (x['wt'] and x['wt'].get('online')), not x['wt'] or not x['wt'].get('records')))
+        return render(request, 'colleagues/attendance.html', {
+            'items': items, 'wt_configured': wt.is_configured(), 'page_title': 'حضور و غیاب'})
+
+
+@login_required
+def attendance_fragment(request, pk):
+    """تبِ «حضور غیاب»ِ سینگلِ فرد (عینِ پروفایلِ worktracker) — جدا و تنبل لود می‌شود تا
+    صفحهٔ فرد منتظرِ سامانهٔ حضورغیاب نماند. `?days=` (۷ تا ۳۱) برای «بیشتر»."""
+    from django.shortcuts import render
+    from . import worktracker as wt
+    from .access import attendance_visible_ids
+    c = get_object_or_404(Colleague, pk=pk)
+    ids = attendance_visible_ids(request)
+    if ids is not None and c.id not in ids:
+        raise PermissionDenied
+    try:
+        days = min(max(int(request.GET.get('days', 7)), 1), 31)
+    except ValueError:
+        days = 7
+    detail = wt.user_detail(c.worktracker_username, days=days) if c.worktracker_username else None
+    return render(request, 'colleagues/_attendance_tab.html', {
+        'colleague': c, 'wt_username': c.worktracker_username, 'wt_configured': wt.is_configured(),
+        'wt_detail': detail, 'days': days, 'more_days': min(days + 7, 31) if days < 31 else None})

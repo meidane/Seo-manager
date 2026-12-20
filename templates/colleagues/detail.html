@@ -46,28 +46,13 @@
     <button class="tab" data-tab="tasks">تسک‌ها</button>
   </div>
 
-  {# ── حضور غیاب (worktracker) — تبِ اول ── #}
+  {# ── حضور غیاب (worktracker) — تبِ اول، تنبل از attendance_fragment ── #}
   <div class="tab-panel on" data-panel="attendance">
     <section class="card glass">
-      <div class="card-h"><h3>حضور و غیاب — چند روزِ اخیر</h3>
-        {% if wt_username %}<span class="tag t-mute">worktracker: {{ wt_username }}</span>{% endif %}
+      <div class="card-h"><h3>حضور و غیاب</h3>
+        {% if colleague.worktracker_username %}<span class="tag t-mute">worktracker: {{ colleague.worktracker_username }}</span>{% endif %}
       </div>
-      {% if not wt_username %}
-        <div class="wt-notcfg">نام‌کاربریِ حضورغیابِ این فرد ثبت نشده — از «ویرایش» فیلدِ «اتصال به حضورغیاب» را پر کن.</div>
-      {% elif not wt_configured %}
-        <div class="wt-notcfg">اتصال به سامانه‌ی حضورغیاب پیکربندی نشده (WORKTRACKER_BASE_URL / TOKEN).</div>
-      {% elif not wt_detail %}
-        <div class="wt-notcfg">داده‌ای از سامانه‌ی حضورغیاب دریافت نشد (سامانه در دسترس نیست یا کاربر یافت نشد).</div>
-      {% else %}
-        <div style="padding:6px 16px 16px">
-          {% for day in wt_detail.days %}
-            <div style="border-bottom:1px solid var(--stroke-soft);padding:10px 0">
-              <div style="font-size:12.5px;color:var(--text-dim);margin-bottom:2px">{{ day.date|fa_digits }}</div>
-              {% include "colleagues/_attendance_day.html" with day=day %}
-            </div>
-          {% endfor %}
-        </div>
-      {% endif %}
+      <div class="wt-tab" id="wt-tab" data-url="{% url 'colleagues:attendance_fragment' colleague.pk %}"><div class="wt-notcfg">در حال دریافت…</div></div>
     </section>
   </div>
 
@@ -207,6 +192,10 @@ document.querySelectorAll('.role-sum').forEach((el) => {
 </script>
 <script src="{% static 'js/calendar-embed.js' %}"></script>
 <script>
+(function(){const box=document.getElementById('wt-tab');if(!box)return;
+  const load=days=>fetch(box.dataset.url+(days?'?days='+days:''),{credentials:'same-origin'}).then(r=>r.text()).then(h=>{box.innerHTML=h;}).catch(()=>{box.innerHTML='<div class="wt-notcfg">خطا در دریافت حضورغیاب</div>';});
+  box.addEventListener('click',e=>{const b=e.target.closest('.wt-more');if(b){b.disabled=true;b.textContent='…';load(b.dataset.days);}});
+  load();})();
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));b.classList.add('on');
   document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('on',p.dataset.panel===b.dataset.tab));});

@@ -7,6 +7,8 @@ app_name = 'colleagues'
 
 urlpatterns = [
     path('', views.ColleagueListView.as_view(), name='list'),
+    path('attendance/', views.AttendanceBoardView.as_view(), name='attendance'),
+    path('<int:pk>/attendance/', views.attendance_fragment, name='attendance_fragment'),
     path('<int:pk>/', views.ColleagueDetailView.as_view(), name='detail'),
     path('<int:pk>/edit/', views.ColleagueUpdateView.as_view(), name='edit'),
     path('<int:pk>/archive/', views.ColleagueArchiveView.as_view(), name='archive'),
