@@ -40,7 +40,7 @@ OpenAI/Anthropic در دسترس نیستند). **عمداً بدونِ محدو
 ## MCPِ خودِ پنل — `/mcp/<token>/panel/` (همان توکن، کانکتورِ جدا تا هر گفتگو فقط ابزارهای لازم را بار کند)
 ابزارها در `panel/registry.py` (`TOOLS` با توضیحِ کوتاه + `INSTRUCTIONS` که قالبِ ردیفِ تسک را یک‌جا می‌گوید + `HANDLERS`):
 `panel_info`, `find`, `tasks_query/task_get/tasks_save/tasks_update_where/tasks_delete/tasks_restore/task_comment/task_review`,
-`projects_query/project_get/project_save`, `import_inspect/import_tasks`, `stats/project_health`,
+`projects_query/project_get/project_save`, `import_inspect/import_tasks`, `stats/project_health/team_report`,
 `reports_query/report_get/report_create/report_update`, `tx_queue/tx_suggest/tx_query/finance_stats/invoices_query/receivables/tx_match`, `actions_list/undo`.
 - **اجراکننده:** `MCPGate.user` (اولین کسی که صفحهٔ `/settings/mcp/` را باز کرد؛ وگرنه مالک). `panel/ctx.fake_request` یک درخواستِ
   ساختگی با user/organization/membership می‌سازد تا **کدِ موجودِ پنل** (`tasks.api.apply_fields`، `_custom_fields_error`، ویوهای
@@ -60,6 +60,8 @@ OpenAI/Anthropic در دسترس نیستند). **عمداً بدونِ محدو
   dry_run، status=done، تشخیصِ تکراری با لینکِ صفحه/رپورتاژ در همان پروژه یا عنوان+تاریخ، هم با DB هم داخلِ فایل؛ `on_duplicate=update`).
   نوعِ بدونِ نوع → «سایر». ماهِ گزارش خودکار از تاریخ اگر آن ماه در `ReportPeriod` تعریف شده باشد.
 - **رپورتاژ:** فیلدهای «رسانه»، «هزینه»، «لینک رپورتاژ» (`is_page_link`) با مهاجرتِ `seo/0002` به نوعِ موجود اضافه شدند؛
+  `team_report(from,to,people)` = گزارشِ مدیریتیِ روزانه: برای هر فرد حضورغیاب (worktracker، تا ۳۱ روزِ اخیر) + تسک‌های
+  انجام‌شده (زمان/تخمین/کلمه/بازبینی/KPI) + `useful_pct` + کارهای باز، و `alerts` از `dashboard/manage_alerts.py` (منبعِ واحد).
   `stats(metric=cost)` از فیلدِ «هزینه» (یا `media_cost`ِ قدیمی) جمع می‌زند.
 - **تراکنش‌ها = فقط پیشنهاد** (خواستِ کاربر): `tx_queue` (بی‌تخصیص‌های بدونِ پیشنهادِ در انتظار + بارِ اول ۴۰ نمونهٔ تخصیصِ قبلی)
   → `tx_suggest` یک `finance.TxSuggestion(source=mcp)` می‌سازد؛ تأیید/رد در جدولِ تراکنش‌ها (`finance/CLAUDE.md`).

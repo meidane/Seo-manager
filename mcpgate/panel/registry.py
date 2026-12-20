@@ -55,6 +55,9 @@ TOOLS = [
      'inputSchema': obj({'metric': S('string'), 'by': S('string'), 'filter': FILTER,
                          'period': S('string', 'this_month|last_month|last_30|this_year'),
                          'month_by': S('string', 'done (پیش‌فرض) | report'), 'limit': S('integer')})},
+    {'name': 'team_report', 'description': 'گزارشِ مدیریتیِ تیم برای یک روز/بازه (پیش‌فرض دیروز): هر فرد حضورغیاب + تسک‌های انجام‌شده (زمان/تخمین/کلمه/بازبینی/KPI) + کارهای باز، و هشدارهای مدیریتی (عقب‌افتاده، تایمرِ جامانده، بازبینیِ معطل، بی‌مسئول، …).',
+     'inputSchema': obj({'from': S('string'), 'to': S('string'), 'people': ANY,
+                         'tasks': S('boolean', 'فهرستِ تسک‌های هر فرد (پیش‌فرض true)'), 'attendance': S('boolean')})},
     {'name': 'project_health', 'description': 'خلاصهٔ وضعیتِ یک پروژه (باز/عقب‌افتاده/کارِ ماه‌ها/ساعت/مانده/آخرین گزارش/کلمات).',
      'inputSchema': obj({'project': ANY, 'months': S('integer')}, ['project'])},
     {'name': 'reports_query', 'description': 'فهرستِ گزارش‌های مشتری.', 'inputSchema': obj({'project': ANY, 'status': S('string'), 'limit': S('integer')})},
@@ -102,7 +105,7 @@ INSTRUCTIONS = (
     'ردیفِ تسک: {id?, title, project, assignee, type, status(todo|doing|pending|done), planned, done, deadline (شمسی 1403/07/15 یا ISO), '
     'estimate («1:30»), report_month («1403-07»|none), description, checklist, needs_review, link (لینکِ صفحه/رپورتاژ), fields {برچسبِ فیلدِ نوع: مقدار}}. '
     'نوشتن‌ها: اول dry_run=true، خلاصه را به کاربر بگو، بعد اجرا. هر نوشتن یک batch دارد و با undo برمی‌گردد. '
-    'کارها را گروهی بفرست (items/rows تا ۵۰۰)، نه یکی‌یکی. برای آمار از stats/project_health استفاده کن، نه دریافتِ همهٔ ردیف‌ها. '
+    'کارها را گروهی بفرست (items/rows تا ۵۰۰)، نه یکی‌یکی. برای آمار از stats/project_health استفاده کن، نه دریافتِ همهٔ ردیف‌ها. گزارشِ روزانهٔ تیم/مدیریتی: team_report. '
     'اکسل: کاربر فایل را در «فایل‌ها»ی پنل آپلود می‌کند → import_inspect → ردیف‌های تمیز → import_tasks(dry_run) → import_tasks. '
     'رپورتاژ: type=رپورتاژ، status=done، done=تاریخِ انتشار، link=لینکِ رپورتاژ، fields: {انکر, لینک (لینکِ هدف؛ چندتا با خطِ جدید), رسانه, هزینه}. '
     'تراکنش‌ها: فقط پیشنهاد (tx_queue → tx_suggest)؛ ثبتِ مستقیم نداریم. صفِ بزرگ: tx_queue(group=true) و tx_suggest(rules). '
@@ -218,7 +221,7 @@ HANDLERS = {
     'task_comment': T.task_comment, 'task_review': T.task_review,
     'projects_query': T.projects_query, 'project_get': T.project_get, 'project_save': T.project_save,
     'import_inspect': I.import_inspect, 'import_tasks': I.import_tasks,
-    'stats': RP.stats, 'project_health': RP.project_health,
+    'stats': RP.stats, 'project_health': RP.project_health, 'team_report': RP.team_report,
     'reports_query': RP.reports_query, 'report_get': RP.report_get, 'report_create': RP.report_create,
     'report_update': RP.report_update,
     'tx_queue': F.tx_queue, 'tx_suggest': F.tx_suggest, 'tx_query': F.tx_query, 'finance_stats': F.finance_stats,

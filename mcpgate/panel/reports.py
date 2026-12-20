@@ -298,3 +298,93 @@ def project_health(gate, a):
     except Exception:  # noqa: BLE001
         pass
     return {k: v for k, v in out.items() if v not in (None, {}, [])}
+
+
+# ───────────── گزارشِ مدیریتیِ تیم (روزانه/بازه‌ای) ─────────────
+def team_report(gate, a):
+    """یک‌جا برای گزارشِ مدیریتی: برای هر فرد حضورغیاب (worktracker) + کارِ ثبت‌شده در پنل (تسکِ انجام‌شده،
+    زمانِ تایمر، تخمین، کلمه، بازبینی، KPI) + کارهای باز، و جعبه‌های هشدارِ مدیریتی (همان داشبورد).
+    پیش‌فرض: دیروز. کارِ پروژهٔ شخصی حساب نمی‌شود."""
+    from django.db.models import Avg
+    from colleagues import worktracker as wt
+    from colleagues.models import Colleague
+    from dashboard.manage_alerts import management_boxes
+    from mcpgate.panel.ctx import fake_request
+    from tasks.models import Task, TaskKPIScore
+
+    today = date.today()
+    d_to = pdate(a.get('to')) or (today - timedelta(days=1))
+    d_from = pdate(a.get('from')) or d_to
+    if d_from > d_to:
+        d_from, d_to = d_to, d_from
+    if (d_to - d_from).days > 62:
+        raise ToolError('بازه حداکثر ۶۲ روز')
+    R = Resolver()
+    people = Colleague.objects.filter(status='active').order_by('full_name')
+    if a.get('people'):
+        names = a['people'] if isinstance(a['people'], list) else [a['people']]
+        people = people.filter(id__in=[R.get('assignee', n) for n in names])
+    work = Task.objects.filter(project__personal_owner__isnull=True)
+    done_q = Q(status__in=['done', 'pending'], done_date__range=(d_from, d_to))
+    with_tasks = a.get('tasks', True)
+
+    # حضورغیاب: user_detail از امروز به عقب می‌شمارد (حداکثر ۳۱ روز)
+    wt_days = (today - d_from).days + 1
+    use_wt = bool(wt.is_configured() and a.get('attendance', True) and wt_days <= 31)
+    out_people = []
+    for c in people:
+        done = work.filter(done_q, assignee=c)
+        agg = done.aggregate(n=Count('id'), m=Sum('spent_minutes'), e=Sum('estimate_minutes'), w=Sum('word_count'),
+                             no_time=Count('id', filter=Q(spent_minutes=0)),
+                             appr=Count('id', filter=Q(review_status='approved')),
+                             fix=Count('id', filter=Q(review_status='needs_fix')),
+                             unrev=Count('id', filter=Q(review_status='unreviewed')))
+        open_q = work.filter(assignee=c, status__in=['todo', 'doing'])
+        row = {'name': c.full_name,
+               'done': agg['n'], 'task_hours': round((agg['m'] or 0) / 60, 1),
+               'estimate_hours': round((agg['e'] or 0) / 60, 1), 'words': agg['w'] or 0,
+               'done_without_timer': agg['no_time'],
+               'review': {'approved': agg['appr'], 'needs_fix': agg['fix'], 'unreviewed': agg['unrev']},
+               'open': {'overdue': open_q.filter(planned_date__lt=today).count(),
+                        'doing': open_q.filter(status='doing').count(),
+                        'no_date': open_q.filter(planned_date__isnull=True).count(),
+                        'planned_today': open_q.filter(planned_date=today).count()}}
+        kpi = TaskKPIScore.objects.filter(task__in=done).aggregate(s=Avg('score'), n=Count('id'))
+        if kpi['n']:
+            row['kpi_avg'] = round(kpi['s'], 1)
+        att_hours = 0
+        if use_wt and c.worktracker_username:
+            det = wt.user_detail(c.worktracker_username, days=wt_days) or {}
+            days, tot = [], 0
+            for d in det.get('days') or []:
+                g = pdate(d.get('date'))
+                if g and d_from <= g <= d_to:
+                    tot += d.get('sum_minutes') or 0
+                    days.append([jd(g), round((d.get('sum_minutes') or 0) / 60, 1), d.get('sum_inactive') or 0,
+                                 d.get('sum_words') or 0, d.get('start'), d.get('end')])
+            att_hours = round(tot / 60, 1)
+            row['attendance'] = {'hours': att_hours,
+                                 'days': table(['date', 'hours', 'inactive_min', 'words', 'start', 'end'], days)}
+            if tot:
+                row['useful_pct'] = round((agg['m'] or 0) * 100 / tot)
+        elif use_wt:
+            row['attendance'] = None
+        if with_tasks and agg['n']:
+            row['tasks'] = table(
+                ['id', 'title', 'project', 'type', 'done', 'est_min', 'spent_min', 'words', 'review', 'link'],
+                [[t.id, t.title, t.project.name if t.project_id else None, t.type_label, jd(t.done_date),
+                  t.estimate_minutes, t.spent_minutes, t.word_count, t.review_status, t.published_url or None]
+                 for t in done.select_related('project', 'type_def').order_by('done_date', 'id')[:60]])
+        if agg['n'] or row['open']['overdue'] or att_hours:
+            out_people.append(row)
+        else:
+            out_people.append({'name': c.full_name, 'idle': True, 'open': row['open']})
+
+    boxes = [{'title': b['title'], 'total': b['total'], 'hint': b['hint'],
+              'top': [f"{i['title']} — {i['meta']}" if i.get('meta') else i['title'] for i in b['items'][:8]]}
+             for b in management_boxes(fake_request(gate), Task.objects.all(), team=True, today=today)]
+    unassigned = work.filter(done_q, assignee__isnull=True).count()
+    return {'range': [jd(d_from), jd(d_to)], 'today': jd(today), 'attendance_connected': use_wt,
+            'people': out_people, 'alerts': boxes,
+            **({'done_without_assignee': unassigned} if unassigned else {}),
+            'note': 'useful_pct = زمانِ تایمرِ تسک‌ها / ساعتِ حضور. attendance=None یعنی نام‌کاربریِ حضورغیاب ثبت نشده.'}
