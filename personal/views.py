@@ -7,6 +7,7 @@
 """
 from datetime import date, timedelta
 
+from django.http import Http404
 from django.shortcuts import render
 from django.utils.decorators import method_decorator
 from django.views import View
@@ -89,4 +90,13 @@ class PersonalDashboardView(View):
             'notes': PersonalNote.objects.filter(user=request.user),
         }
         ctx.update(calendar_base_context(request))  # projects/colleagues/task_types/months/years/jyear/jmonth
+        # دادهٔ اولِ بورد و تقویم داخلِ HTML → بدونِ رفت‌وبرگشتِ دوم و بدونِ «در حال بارگذاری»
+        if not ctx['setup_needed']:
+            from calendarapp.views import initial_month
+            from . import board
+            try:
+                ctx['board_initial'] = board.payload(request)
+            except Http404:
+                pass
+            ctx['cal_initial'] = initial_month(request, assignee=me.id)
         return render(request, self.template_name, ctx)

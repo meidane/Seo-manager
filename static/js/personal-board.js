@@ -215,7 +215,10 @@
   async function load() {
     const n = ++seq;
     try {
-      const next = await App.fetchJSON(API);
+      // اولین بار: دادهٔ داخلِ HTML (#pk-initial، personal/board.payload) — بدونِ درخواستِ دوم
+      const pre = document.getElementById('pk-initial');
+      const next = pre ? JSON.parse(pre.textContent) : await App.fetchJSON(API);
+      if (pre) pre.remove();
       if (n !== seq) return;
       const first = !data;
       data = next;

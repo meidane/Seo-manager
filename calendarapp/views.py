@@ -167,13 +167,35 @@ class CalendarView(LoginRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx.update(calendar_base_context(self.request))
+        ctx['cal_initial'] = initial_month(self.request)
         ctx['page_title'] = 'تقویم'
         return ctx
+
+
+def initial_month(request, assignee=None, undated=False):
+    """دادهٔ ماهِ اولِ تقویم داخلِ HTML (همان خروجیِ `calendar_api`) تا `calendar.js` بدونِ درخواستِ
+    دوم فوراً رسم کند. `q` = پارامترهایی که این داده با آن‌ها ساخته شده (JS فقط وقتی برابر بود استفاده می‌کند)."""
+    import copy
+    from django.http import QueryDict
+    jyear, jmonth = _resolve_ym(request)
+    q = QueryDict(mutable=True)
+    q['year'], q['month'] = str(jyear), str(jmonth)
+    if assignee:
+        q['assignee'] = str(assignee)
+    if undated:
+        q['undated'] = '1'
+    r = copy.copy(request)
+    r.GET = q
+    return {'q': q.dict(), 'data': _month_data(r)}
 
 
 @login_required
 def calendar_api(request):
     """داده‌ی ماه برای ناوبری AJAX. GET ?year=&month=&project=&assignee=&type_def="""
+    return JsonResponse(_month_data(request))
+
+
+def _month_data(request):
     jyear, jmonth = _resolve_ym(request)
     start, end = month_bounds_gregorian(jyear, jmonth)
     qs = _filtered_tasks(request, start, end)
@@ -181,7 +203,7 @@ def calendar_api(request):
     resp = {'year': jyear, 'month': jmonth, 'title': month_title(jyear, jmonth), 'days': cells}
     if request.GET.get('undated'):
         resp['undated'] = _undated_tasks(request)
-    return JsonResponse(resp)
+    return resp
 
 
 @login_required

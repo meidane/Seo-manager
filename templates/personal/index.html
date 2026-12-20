@@ -125,6 +125,7 @@
 {% endblock %}
 
 {% block scripts %}
+{% if board_initial %}{{ board_initial|json_script:"pk-initial" }}{% endif %}
 <script src="{% static 'js/personal-board.js' %}?v={% asset_v %}"></script>
 <script src="{% static 'js/personal.js' %}"></script>
 <style>

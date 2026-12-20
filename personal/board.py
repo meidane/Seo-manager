@@ -148,6 +148,32 @@ def _done(me, ids):
                 .select_related('project').order_by('-done_date', '-updated_at')[:DONE_LIMIT])
 
 
+def payload(request, ctx=None):
+    """دادهٔ کاملِ بورد — هم API (GET) هم صفحهٔ فضای شخصی (داخلِ HTML، تا بورد بدونِ رفت‌وبرگشتِ
+    دوم فوراً رسم شود؛ `personal-board.js` اولین بار از `#pk-initial` می‌خواند)."""
+    ctx = ctx or context(request)
+    me, private, _, ids = ctx
+    pid = private.pk if private else None
+    qs = _open(me, ids)
+    rows = numbered(qs.order_by('planned_date', '-id'))
+    cols = [dict(id=c.pk, lane=c.lane, title=c.title, color=c.color)
+            for c in PersonalColumn.objects.filter(user=request.user)]
+    lanes = {c['lane'] for c in cols}
+    tasks = []
+    for t in rows:
+        if lane(t) == 'event':
+            continue
+        c = card(t, pid)
+        if is_custom(c['lane']) and c['lane'] not in lanes:   # ستونِ حذف‌شده → «برای انجام»
+            c['lane'] = 'todo'
+        tasks.append(c)
+    done = [dict(card(t, pid), done_label=format_jalali(t.done_date, fa_digits=True) if t.done_date else '')
+            for t in numbered(_done(me, ids)) if lane(t) != 'event']
+    lay = BoardLayout.objects.filter(user=request.user).first()
+    return dict(**options(request, ctx), tasks=tasks, done=done, columns=cols, colors=PersonalColumn.COLORS,
+                layout=lay.data if lay else {})
+
+
 @member_only
 @never_cache
 @require_http_methods(['GET', 'PATCH'])
@@ -157,23 +183,7 @@ def board(request):
     pid = private.pk if private else None
     qs = _open(me, ids)
     if request.method == 'GET':
-        rows = numbered(qs.order_by('planned_date', '-id'))
-        cols = [dict(id=c.pk, lane=c.lane, title=c.title, color=c.color)
-                for c in PersonalColumn.objects.filter(user=request.user)]
-        lanes = {c['lane'] for c in cols}
-        tasks = []
-        for t in rows:
-            if lane(t) == 'event':
-                continue
-            c = card(t, pid)
-            if is_custom(c['lane']) and c['lane'] not in lanes:   # ستونِ حذف‌شده → «برای انجام»
-                c['lane'] = 'todo'
-            tasks.append(c)
-        done = [dict(card(t, pid), done_label=format_jalali(t.done_date, fa_digits=True) if t.done_date else '')
-                for t in numbered(_done(me, ids)) if lane(t) != 'event']
-        lay = BoardLayout.objects.filter(user=request.user).first()
-        return JsonResponse(dict(**options(request, ctx), tasks=tasks, done=done, columns=cols, colors=PersonalColumn.COLORS,
-                                 layout=lay.data if lay else {}))
+        return JsonResponse(payload(request, ctx))
     data = _body(request)
     if not isinstance(data, dict) or type(data.get('id')) is not int:
         return error('شناسه نامعتبر است')

@@ -87,3 +87,8 @@
 نمای هفته و لیست (فقط ماه ساخته شده) · اتصال workload به دیت‌پیکرِ مودال.
 
 پیش‌نمایش سری از آخرین رخداد قابل‌مشاهده با همان فیلتر و محدودیت count و تعطیلی، کوئری گروهی. تست personal.tests.BoardTests.
+
+## سرعت
+`initial_month(request, assignee, undated)` = خروجیِ `calendar_api` برای ماهِ اول داخلِ HTML (`cal_initial` → `json_script`
+داخلِ `_calendar.html`)؛ `calendar.js` فقط وقتی پارامترهایش (`q`) با `q()`ِ خودش برابر است استفاده می‌کند، وگرنه fetch.
+منطقِ ماه فقط در `_month_data`.

@@ -20,13 +20,13 @@ def is_configured():
                 getattr(settings, 'WORKTRACKER_API_TOKEN', ''))
 
 
-def _get(path):
+def _get(path, timeout=TIMEOUT):
     if not is_configured():
         return None
     import requests
     base = settings.WORKTRACKER_BASE_URL.rstrip('/')
     try:
-        r = requests.get(base + path, timeout=TIMEOUT,
+        r = requests.get(base + path, timeout=timeout,
                          headers={'Authorization': f'Token {settings.WORKTRACKER_API_TOKEN}'})
         if r.status_code == 200:
             return r.json()
@@ -43,7 +43,8 @@ def today_all():
     cached = cache.get('wt_today_all')
     if cached is not None:
         return cached
-    d = _get('/api/attendance/today/')
+    # این روی هر صفحه (سایدبار) صدا زده می‌شود → سقفِ ۲ ثانیه تا کندیِ worktracker صفحه را کند نکند
+    d = _get('/api/attendance/today/', timeout=2)
     users = (d or {}).get('users', []) if d else []
     result = {u.get('username'): prepare_day(u) for u in users}
     cache.set('wt_today_all', result, 60)

@@ -164,7 +164,16 @@
     async function load() {
       const s = ++seq;
       try {
-        const d = await App.fetchJSON('/calendar/api/?' + q());
+        // اولین بار: دادهٔ داخلِ HTML (calendarapp.views.initial_month) اگر با همین پارامترها ساخته شده
+        let d = null;
+        const pre = root.querySelector('script[type="application/json"]');
+        if (pre) {
+          const init = JSON.parse(pre.textContent); pre.remove();
+          const want = Object.fromEntries(new URLSearchParams(q()));
+          const same = Object.keys(want).length === Object.keys(init.q).length && Object.keys(want).every((k) => String(init.q[k]) === want[k]);
+          if (same) d = init.data;
+        }
+        if (!d) d = await App.fetchJSON('/calendar/api/?' + q());
         if (s !== seq) return;
         year = d.year; month = d.month;
         lastDays = d.days;
