@@ -124,18 +124,17 @@ def salary_ledger(colleague_id, start=None, end=None):
               .prefetch_related('splits')
               .filter(Q(categories__id=cat.id) | Q(splits__category_id=cat.id)).distinct())
         for t in tx:
-            splits = [s for s in t.splits.all() if str(s.category_id) == str(cat.id)]
-            if splits:
-                for s in splits:
-                    amt = int(s.amount or 0)
-                    rows.append({'date': t.date, 'title': (s.note or t.description or '—') + ' — تفکیک',
-                                 'kind': 'tx', 'ref_id': t.id, 'split': True,
-                                 'deposit': int(t.deposit or 0) and amt or 0,
-                                 'withdrawal': amt if t.withdrawal else 0,
-                                 'bank': t.bank_account.name if t.bank_account_id else '', 'cat': cat_name})
-            else:
-                rows.append({'date': t.date, 'title': t.description or '—', 'kind': 'tx', 'ref_id': t.id,
-                             'deposit': int(t.deposit or 0), 'withdrawal': int(t.withdrawal or 0),
+            # تراکنشِ تفکیک‌شده فقط با بخش‌های خودش حساب می‌شود (بابتِ والد غیرفعال است) — مثلِ salary_balances
+            all_splits = list(t.splits.all())
+            parts = ([(abs(int(s.amount or 0)), s.note, True) for s in all_splits if s.category_id == cat.id] if all_splits
+                     else [(int(t.withdrawal or t.deposit or 0), '', False)])
+            for amt, s_note, is_split in parts:
+                paid = bool(t.withdrawal)
+                rows.append({'date': t.date, 'title': s_note or t.note or t.description or '—',
+                             'kind': 'tx', 'ref_id': t.id, 'split': is_split, 'deposit': 0,
+                             'withdrawal': amt if paid else 0,
+                             # واریز با بابتِ حقوق = همان پول که به حسابِ شخصی رسیده؛ دوباره حساب نمی‌شود
+                             'info': 0 if paid else amt,
                              'bank': t.bank_account.name if t.bank_account_id else '', 'cat': cat_name})
     # تعهدها: هر حقوقِ ماهانه = واریز (تاریخ = اولِ ماهِ ثبت)، اجزا به‌صورتِ فرزند
     for p in Payroll.objects.filter(colleague_id=colleague_id).prefetch_related('items'):

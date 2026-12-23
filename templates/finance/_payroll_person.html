@@ -1,0 +1,27 @@
+{% load seo_extras %}
+<div class="fx-detail">
+  {% if acc.advance %}<div class="fx-notice glass"><span><b>{{ acc.advance|money }}</b> بیشتر از حقوق‌های ثبت‌شده پرداخت شده. اگر این پول حقوقِ ماهِ بعد است، همان ماه را ثبت کن تا صفر شود؛ اگر حقوق نیست، تراکنشش را از پایین ویرایش کن.</span></div>{% endif %}
+  <div class="fx-two">
+    <form class="fx-box" data-pay-form data-colleague="{{ c.id }}" data-year="{{ nav.cur.y }}" data-month="{{ nav.cur.m }}">
+      <h4>حقوقِ {{ nav.cur.label }} {% if month %}<span class="tag t-ok">ثبت شده</span>{% else %}<span class="tag t-mute">ثبت نشده</span>{% endif %}</h4>
+      {% if copied %}<p class="fx-note">از روی {{ copied.month_name }} {{ copied.year|fa_digits }} پر شده؛ تا ذخیره نکنی ثبت نمی‌شود.</p>{% endif %}
+      <div data-pay-items>
+        {% for it in items %}<div class="fx-item"><input class="input" data-t value="{{ it.title }}" placeholder="عنوان" aria-label="عنوان"><input class="input money" data-a dir="ltr" inputmode="numeric" value="{{ it.amount }}" placeholder="مبلغ" aria-label="مبلغ"><button type="button" class="mini" data-pay-del aria-label="حذفِ ردیف">×</button></div>
+        {% empty %}<div class="fx-item"><input class="input" data-t value="حقوق پایه" placeholder="عنوان" aria-label="عنوان"><input class="input money" data-a dir="ltr" inputmode="numeric" placeholder="مبلغ" aria-label="مبلغ"><button type="button" class="mini" data-pay-del aria-label="حذفِ ردیف">×</button></div>{% endfor %}
+      </div>
+      <div class="fx-act"><button type="button" class="btn btn-sm" data-pay-add>＋ ردیف</button><span>جمع: <b data-pay-sum></b></span>
+        {% if month %}<button type="button" class="btn btn-sm" data-pay-remove="{{ month.id }}">حذف</button>{% endif %}
+        <button type="submit" class="btn btn-sm btn-p">{% if month %}ذخیره{% else %}ثبتِ حقوق{% endif %}</button></div>
+    </form>
+    <div class="fx-box">
+      <h4>ماه به ماه</h4>
+      <div class="fx-scroll"><table class="fx-table"><thead><tr><th>ماه</th><th>حقوق</th><th>پرداخت‌شده</th><th>مانده</th></tr></thead><tbody>
+        {% for m in months_desc %}<tr{% if m.id == month.id %} class="on"{% endif %}><td>{{ m.name }} {{ m.key.0|fa_digits }}</td><td class="n">{{ m.owed|money }}</td><td class="n dep">{{ m.paid|money }}</td><td class="n">{% if m.open %}<b class="wd">{{ m.open|money }}</b>{% else %}تسویه{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="4" class="fx-empty">هنوز حقوقی ثبت نشده.</td></tr>{% endfor %}
+      </tbody></table></div>
+      <div class="fx-act"><span>کلِ حقوق: <b>{{ acc.owed|money }}</b></span><span>کلِ پرداخت: <b>{{ acc.paid|money }}</b></span></div>
+    </div>
+  </div>
+  <h4>پرداخت‌ها و حقوق‌ها</h4>
+  {% include "finance/_flow_table.html" with in_label="حقوق" out_label="پرداخت" %}
+</div>

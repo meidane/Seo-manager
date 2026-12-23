@@ -89,6 +89,14 @@ TOOLS = [
      'inputSchema': obj({'project': ANY, 'projects': ARR(), 'all': S('boolean')})},
     {'name': 'tx_match', 'description': 'تطبیقِ یک واریز با فاکتورهای باز (پروژه‌ها از ورودی یا سابقهٔ همان طرفِ حساب) + splitsِ آماده برای tx_suggest.',
      'inputSchema': obj({'id': S('integer'), 'projects': ARR(), 'tolerance': S('number', 'نسبت، پیش‌فرض 0.01')}, ['id'])},
+    {'name': 'salaries', 'description': 'ماندهٔ حقوقِ همکاران (پرداخت‌ها از قدیمی‌ترین ماه کم می‌شوند). بدونِ colleague = همه؛ با colleague = ماه‌به‌ماه + پرداخت‌ها. month «1405-08» وضعیتِ همان ماه.',
+     'inputSchema': obj({'colleague': ANY, 'month': S('string'), 'all': S('boolean', 'غیرفعال‌های تسویه‌شده هم'), 'limit': S('integer')})},
+    {'name': 'project_account', 'description': 'حسابِ پروژه: فاکتور، دریافتی، هزینه، سود، طلب/پیش‌دریافت. بدونِ project = جدولِ همه (from/to)؛ با project = فاکتورها + گردشِ حساب.',
+     'inputSchema': obj({'project': ANY, 'from': S('string'), 'to': S('string'), 'all': S('boolean'), 'limit': S('integer')})},
+    {'name': 'finance_check', 'description': 'مغایرت‌های حسابداری: ماندهٔ بانک، تراکنشِ نامشخص، تفکیکِ ناقص، حقوقِ بیشتر/ثبت‌نشده/تکراری، پروژه، فاکتورِ بی‌پروژه.',
+     'inputSchema': obj({'kind': S('string', 'bank|unassigned|splits|salary_over|salary_missing|salary_double|project_over|invoice_noproject'), 'limit': S('integer')})},
+    {'name': 'finance_months', 'description': 'خلاصهٔ مالیِ ماه‌به‌ماه: فاکتور، دریافتی، حقوق، واریز، برداشت.',
+     'inputSchema': obj({'months': S('integer')})},
     {'name': 'gsc_page', 'description': 'سرچ کنسولِ یک صفحه (url یا task): کلماتِ ۳ ماهِ اخیر با کلیک/ایمپرشن/CTR/جایگاه + جمعِ ۲۸ روز.',
      'inputSchema': obj({'url': S('string'), 'task': S('integer'), 'days': S('integer')})},
     {'name': 'gsc_project', 'description': 'تحلیلِ سرچ کنسولِ پروژه: افت، نزدیکِ صفحهٔ اول، CTR پایین، رقابتِ صفحه‌ها، اثرِ کارها و مقایسهٔ انواع.',
@@ -109,7 +117,8 @@ INSTRUCTIONS = (
     'اکسل: کاربر فایل را در «فایل‌ها»ی پنل آپلود می‌کند → import_inspect → ردیف‌های تمیز → import_tasks(dry_run) → import_tasks. '
     'رپورتاژ: type=رپورتاژ، status=done، done=تاریخِ انتشار، link=لینکِ رپورتاژ، fields: {انکر, لینک (لینکِ هدف؛ چندتا با خطِ جدید), رسانه, هزینه}. '
     'تراکنش‌ها: فقط پیشنهاد (tx_queue → tx_suggest)؛ ثبتِ مستقیم نداریم. صفِ بزرگ: tx_queue(group=true) و tx_suggest(rules). '
-    'واریزِ چندفاکتوری: tx_match → tx_suggest با splits. گزارش: finance_stats (تفکیک‌آگاه)، invoices_query، receivables.'
+    'واریزِ چندفاکتوری: tx_match → tx_suggest با splits. گزارش: finance_stats (تفکیک‌آگاه)، invoices_query، receivables، finance_months. '
+    'حساب‌ها: salaries (ماندهٔ حقوق)، project_account (حسابِ پروژه)، finance_check (مغایرت‌ها — اول این را ببین).'
 )
 
 
@@ -226,6 +235,8 @@ HANDLERS = {
     'report_update': RP.report_update,
     'tx_queue': F.tx_queue, 'tx_suggest': F.tx_suggest, 'tx_query': F.tx_query, 'finance_stats': F.finance_stats,
     'invoices_query': F.invoices_query, 'receivables': F.receivables, 'tx_match': F.tx_match,
+    'salaries': F.salaries, 'project_account': F.project_account, 'finance_check': F.finance_check,
+    'finance_months': F.finance_months,
 }
 
 

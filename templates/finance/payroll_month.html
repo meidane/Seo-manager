@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load seo_extras %}
+{% block title %}حقوقِ {{ nav.cur.label }}{% endblock %}
+{% block content %}
+  <div class="page-h"><h1>حقوق</h1>
+    <div class="fx-month">
+      <a class="btn btn-sm" href="?m={{ nav.prev.key }}">‹ {{ nav.prev.name }}</a>
+      <select data-go-month aria-label="ماه">{% for o in month_opts %}<option value="?m={{ o.key }}" {% if o.key == nav.cur.key %}selected{% endif %}>{{ o.name }} {{ o.y|fa_digits }}</option>{% endfor %}</select>
+      <a class="btn btn-sm" href="?m={{ nav.next.key }}">{{ nav.next.name }} ›</a>
+    </div>
+    <div class="side-c"><a href="{% url 'finance:payroll_all' %}" class="btn">همه‌ی صورت‌حساب‌ها</a><a href="{% url 'finance:payroll_new' %}" class="btn btn-p">＋ صدور حقوق</a></div>
+  </div>
+  {% include "finance/_nav.html" %}
+  <div id="fx-live" data-fin-live>
+  <div class="fx-sum">
+    <div class="glass"><span>حقوقِ {{ nav.cur.name }}</span><b>{{ total.owed|default:0|money }}</b></div>
+    <div class="glass"><span>پرداخت‌شده از {{ nav.cur.name }}</span><b class="dep">{{ total.paid|default:0|money }}</b></div>
+    <div class="glass"><span>مانده تا پایانِ {{ nav.cur.name }}</span><b class="{% if total.open_to %}wd{% endif %}">{{ total.open_to|default:0|money }}</b>{% if total.prior %}<small>{{ total.prior|money }} از ماه‌های قبل</small>{% endif %}</div>
+    <div class="glass"><span>بیشتر از حقوقِ ثبت‌شده</span><b class="{% if total.advance %}fx-amber{% endif %}">{{ total.advance|default:0|money }}</b>{% if total.advance %}<small>پول داده شده ولی حقوقش ثبت نشده</small>{% endif %}</div>
+  </div>
+
+  {% if missing %}<div class="fx-notice glass">
+    <span>حقوقِ <b>{{ nav.cur.label }}</b> برای {{ missing|length|fa_digits }} نفر ثبت نشده.</span>
+    <button type="button" class="btn btn-sm btn-p" data-copy-month="{{ nav.cur.key }}" data-ids="{% for r in missing %}{{ r.c.id }}{% if not forloop.last %},{% endif %}{% endfor %}"
+      data-msg="حقوقِ {{ nav.cur.label }} برای این افراد مثلِ آخرین حقوقشان ثبت شود؟ {% for r in missing %}{{ r.c.full_name }}: {{ r.copy_total|money }}{% if not forloop.last %} — {% endif %}{% endfor %}. جمع: {{ missing_total|money }}. بعداً هر کدام را می‌توانی ویرایش کنی.">ثبتِ همه مثلِ ماهِ قبل ({{ missing_total|money }})</button>
+  </div>{% endif %}
+
+  <section class="card glass">
+    {% if rows %}<div class="fx-wrap"><table class="fx-table fx-main">
+      <thead><tr><th>همکار</th><th>حقوقِ {{ nav.cur.name }}</th><th>پرداخت‌شده</th><th>مانده‌ی {{ nav.cur.name }}</th><th>مانده از قبل</th><th>وضعیت</th><th></th></tr></thead>
+      <tbody>{% for r in rows %}
+        <tr class="fx-row" data-exp="{% url 'finance:payroll_person' r.c.id %}?m={{ nav.cur.key }}" data-key="c{{ r.c.id }}">
+          <td class="who"><div class="assignee-cell">{% include "tasks/_avatar.html" with colleague=r.c %}<a href="{% url 'finance:payroll_person' r.c.id %}?m={{ nav.cur.key }}"><b>{{ r.c.full_name }}</b></a>{% if not r.active %} <span class="tag t-mute">غیرفعال</span>{% endif %}</div></td>
+          <td class="n" data-l="حقوق">{% if r.month %}{{ r.month.owed|money }}{% else %}—{% endif %}</td>
+          <td class="n dep" data-l="پرداخت‌شده">{% if r.month %}{{ r.month.paid|money }}{% else %}—{% endif %}</td>
+          <td class="n" data-l="مانده">{% if r.month %}{{ r.month.open|money }}{% else %}—{% endif %}</td>
+          <td class="n" data-l="از قبل">{{ r.prior_open|money }}</td>
+          <td class="st">{% if not r.month and r.active %}<span class="tag t-mute">ثبت نشده</span> {% endif %}{% if r.open_to %}<span class="tag t-bad">{{ r.open_to|money }} بدهکاریم</span>{% elif r.month or not r.active %}<span class="tag t-ok">تسویه</span>{% endif %}{% if r.advance %} <span class="tag t-warn" title="بیشتر از همه‌ی حقوق‌های ثبت‌شده پرداخت شده">{{ r.advance|money }} اضافه</span>{% endif %}</td>
+          <td class="x"><button type="button" class="mini" data-exp-btn aria-expanded="false">جزئیات</button></td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="fx-foot">هر پرداخت از قدیمی‌ترین ماهِ تسویه‌نشده کم می‌شود؛ مهم نیست در چه تاریخی واریز شده.</p>
+    {% else %}<div class="empty"><h4>هنوز حقوقی ثبت نشده</h4><a href="{% url 'finance:payroll_new' %}" class="btn btn-p" style="margin-top:12px">＋ صدور حقوق</a></div>{% endif %}
+  </section>
+  </div>
+{% endblock %}

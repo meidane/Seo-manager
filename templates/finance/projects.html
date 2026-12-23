@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load seo_extras %}
+{% block title %}حساب پروژه‌ها{% endblock %}
+{% block content %}
+  <div class="page-h"><h1>حساب پروژه‌ها</h1><div class="side-c"><a href="{% url 'finance:invoice_new' %}" class="btn btn-p">＋ فاکتور جدید</a></div></div>
+  {% include "finance/_nav.html" %}
+  {% include "components/_daterange_bar.html" %}
+  <div id="fx-live" data-fin-live>
+  <div class="fx-sum">
+    <div class="glass"><span>فاکتور شده{% if range_start_fa %} در بازه{% endif %}</span><b>{{ total.invoiced|default:0|money }}</b></div>
+    <div class="glass"><span>دریافتی{% if range_start_fa %} در بازه{% endif %}</span><b class="dep">{{ total.received|default:0|money }}</b></div>
+    <div class="glass"><span>طلبِ ما (کل)</span><b class="{% if total.due %}wd{% endif %}">{{ total.due|default:0|money }}</b></div>
+    <div class="glass"><span>بیشتر از فاکتور گرفته‌ایم (کل)</span><b class="{% if total.advance %}fx-amber{% endif %}">{{ total.advance|default:0|money }}</b></div>
+  </div>
+  <section class="card glass">
+    <div class="fx-bar">
+      <input class="input" type="search" data-fx-search placeholder="جستجوی پروژه…" aria-label="جستجوی پروژه">
+      <button type="button" class="chip on" data-fx-state="">همه ({{ rows|length|fa_digits }})</button>
+      <button type="button" class="chip" data-fx-state="due">طلب داریم ({{ total.n_due|default:0|fa_digits }})</button>
+      <button type="button" class="chip" data-fx-state="over">بیشتر گرفته‌ایم ({{ total.n_over|default:0|fa_digits }})</button>
+      <button type="button" class="chip" data-fx-state="ok">تسویه ({{ total.n_ok|default:0|fa_digits }})</button>
+    </div>
+    {% if rows %}<div class="fx-wrap"><table class="fx-table fx-main">
+      <thead><tr><th>پروژه</th><th>فاکتور شده</th><th>دریافتی</th><th>هزینه</th><th>دریافتی − هزینه</th><th>وضعیت</th><th></th></tr></thead>
+      <tbody>{% for r in rows %}
+        <tr class="fx-row" data-exp="{% url 'finance:project_account' r.p.id %}" data-key="p{{ r.p.id }}" data-state="{{ r.state }}" data-name="{{ r.p.name }} {{ r.p.domain|default:'' }}">
+          <td class="who"><div class="assignee-cell">{% include "projects/_logo.html" with project=r.p %}<a href="{% url 'finance:project_account' r.p.id %}"><b>{{ r.p.name }}</b></a></div></td>
+          <td class="n" data-l="فاکتور شده">{{ r.invoiced|money }}</td>
+          <td class="n dep" data-l="دریافتی">{{ r.received|money }}</td>
+          <td class="n wd" data-l="هزینه">{{ r.spent|money }}</td>
+          <td class="n" data-l="دریافتی − هزینه"><b>{{ r.profit|money }}</b></td>
+          <td class="st">{% if r.due %}<span class="tag t-bad">{{ r.due|money }} طلب داریم</span>{% if r.oldest %} <small>{{ r.open_n|fa_digits }} فاکتور، از {{ r.oldest|jalali }}</small>{% endif %}{% elif r.advance %}<span class="tag t-warn">{{ r.advance|money }} بیشتر از فاکتور</span>{% else %}<span class="tag t-ok">تسویه</span>{% endif %}</td>
+          <td class="x"><button type="button" class="mini" data-exp-btn aria-expanded="false">جزئیات</button></td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<div class="empty"><h4>در این بازه چیزی نیست</h4></div>{% endif %}
+  </section>
+  </div>
+{% endblock %}

@@ -26,7 +26,7 @@
   sync();
   // کلیک روی ردیفِ بابت → صفحهٔ گزارشِ گردشِ حساب با فیلترِ همان بابت (بازهٔ انتخابی حفظ می‌شود).
   document.addEventListener('click', function (e) {
-    var row = e.target.closest('.cat-row[data-cat-row]'); if (!row) return;
+    var row = e.target.closest('.cat-row[data-cat-row]'); if (!row || e.target.closest('a')) return;
     var curp = new URL(location.href).searchParams;
     var p = new URLSearchParams(); p.set('category', row.dataset.catRow);
     ['range', 'from', 'to'].forEach(function (k) { if (curp.get(k)) p.set(k, curp.get(k)); });

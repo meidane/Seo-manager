@@ -16,7 +16,7 @@
     <tbody>
       {% for c in cats %}
         <tr class="cat-row" data-cat-row="{{ c.id }}" title="مشاهدهٔ گزارشِ گردشِ حسابِ «{{ c.name }}»" style="cursor:pointer">
-          <td><i class="pdot" style="background:{{ c.color }};display:inline-block;margin-inline-end:6px"></i>{{ c.name }}</td>
+          <td><i class="pdot" style="background:{{ c.color }};display:inline-block;margin-inline-end:6px"></i><a href="{% url 'finance:ledger' %}?category={{ c.id }}{% if range_key and range_key != 'all' %}{% if range_key == 'custom' %}&from={{ range_start_fa }}&to={{ range_end_fa }}{% else %}&range={{ range_key }}{% endif %}{% endif %}">{{ c.name }}</a></td>
           <td class="num-c {% if c.invoice %}dep{% endif %}{% if income_mode == 'invoice' %} inc-on{% endif %}">{{ c.invoice|money }}</td>
           <td class="num-c {% if c.deposit %}dep{% endif %}{% if income_mode == 'transaction' %} inc-on{% endif %}">{{ c.deposit|money }}</td>
           <td class="num-c {% if c.expense %}wd{% endif %}">{{ c.expense|money }}</td>

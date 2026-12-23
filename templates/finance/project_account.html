@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load seo_extras %}
+{% block title %}حسابِ {{ p.name }}{% endblock %}
+{% block content %}
+  <div class="page-h"><h1>حسابِ {{ p.name }}</h1><div class="side-c"><a href="{% url 'finance:project_accounts' %}" class="btn">همه‌ی پروژه‌ها</a></div></div>
+  {% include "finance/_nav.html" %}
+  <div id="fx-live" data-fin-live>
+    <div class="fx-sum">
+      <div class="glass"><span>فاکتور شده</span><b>{{ acc.invoiced|default:0|money }}</b></div>
+      <div class="glass"><span>دریافتی</span><b class="dep">{{ acc.received|default:0|money }}</b></div>
+      <div class="glass"><span>{% if acc.advance %}بیشتر از فاکتور گرفته‌ایم{% else %}طلبِ ما{% endif %}</span><b class="{% if acc.due %}wd{% elif acc.advance %}fx-amber{% endif %}">{% if acc.advance %}{{ acc.advance|money }}{% else %}{{ acc.due|default:0|money }}{% endif %}</b></div>
+      <div class="glass"><span>هزینه‌ی پروژه</span><b>{{ acc.spent|default:0|money }}</b><small>دریافتی منهای هزینه: {{ acc.profit|default:0|money }}</small></div>
+    </div>
+    <section class="card glass">{% include "finance/_project_account.html" %}</section>
+  </div>
+{% endblock %}

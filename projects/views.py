@@ -379,25 +379,13 @@ class ProjectDetailView(LoginRequiredMixin, DateRangeMixin, DetailView):
 
         # ── تبِ حسابداری: گردشِ حساب پروژه (فاکتورها = برداشت، تراکنش‌ها = واریز/برداشت) ──
         if has_perm(self.request, 'manage_finance'):
-            from finance.balances import project_balance
-            from finance.models import Invoice, Transaction
-            rows = []
-            for inv in Invoice.objects.filter(project=p):
-                rows.append({'date': inv.issue_date, 'title': f'فاکتور #{inv.number}' + (f' — {inv.description}' if inv.description else ''),
-                             'deposit': 0, 'withdrawal': inv.grand_total, 'bank': '', 'kind': 'invoice', 'ref_id': inv.id})
-            for t in Transaction.objects.filter(project=p).select_related('bank_account'):
-                rows.append({'date': t.date, 'title': t.description or '—', 'deposit': t.deposit or 0,
-                             'withdrawal': t.withdrawal or 0, 'bank': t.bank_account.name if t.bank_account_id else '',
-                             'kind': 'tx', 'ref_id': t.id})
-            rows.sort(key=lambda r: (r['date'] or date.min, r['kind']))
-            bal = 0
-            for r in rows:
-                bal += (r['deposit'] - r['withdrawal'])
-                r['balance'] = bal
-            ctx['fin_rows'] = rows
-            ctx['fin_totals'] = {'deposit': sum(r['deposit'] for r in rows),
-                                 'withdrawal': sum(r['withdrawal'] for r in rows), 'balance': bal}
-            ctx['fin_project_balance'] = project_balance(p.id)
+            # منبعِ واحد (تفکیک‌آگاه)؛ قبلاً این‌جا جدا حساب می‌شد و تراکنشِ تفکیک‌شده از قلم می‌افتاد
+            from finance.ledger_data import project_ledger
+            data = project_ledger(p.id)
+            ctx['fin_rows'] = data['rows']
+            ctx['fin_totals'] = {'deposit': data['total_deposit'], 'withdrawal': data['total_withdrawal'],
+                                 'balance': data['final_balance']}
+            ctx['fin_project_balance'] = data['final_balance']
         return ctx
 
 

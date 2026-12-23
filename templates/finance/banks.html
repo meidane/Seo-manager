@@ -11,7 +11,7 @@
     <div class="cards-grid" style="padding:14px" id="bank-grid">
       {% for b in banks %}
         <div class="bank-card glass" data-id="{{ b.id }}" data-name="{{ b.name }}" data-bank="{{ b.bank }}" data-color="{{ b.color }}" data-card="{{ b.card_number }}" data-init="{{ b.initial_balance }}" title="مشاهده‌ی تراکنش‌های این حساب" style="cursor:pointer">
-          <div class="bname"><span class="blogo" style="background:{{ b.color }}">{{ b.name|first }}</span> {{ b.name }}</div>
+          <div class="bname"><span class="blogo" style="background:{{ b.color }}">{{ b.name|first }}</span> <a href="{% url 'finance:transactions' %}?bank={{ b.id }}">{{ b.name }}</a></div>
           {% if b.card_number %}<div class="bnum">{{ b.card_number }}</div>{% endif %}
           <div class="bbal">{{ b.balance|money }}<small> ریال</small></div>
           <div style="margin-top:10px;display:flex;gap:6px">
@@ -72,7 +72,7 @@ document.addEventListener('click',async e=>{
   if(cd){ e.stopPropagation(); if(await App.confirm('این بابت حذف شود؟')){ await App.fetchJSON(`/finance/api/categories/${cd.dataset.id}/`,{method:'DELETE'}); location.reload(); } return; }
   // کلیک روی خودِ کارتِ بانک (نه دکمه‌ها) → تراکنش‌های همان بانک
   const card=e.target.closest('.bank-card');
-  if(card){ location.href=TX_URL+'?bank='+card.dataset.id; }
+  if(card && !e.target.closest('a')){ location.href=TX_URL+'?bank='+card.dataset.id; }
 });
 
 // مودالِ مشترکِ ساخت/ویرایشِ بابت

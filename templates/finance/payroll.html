@@ -3,13 +3,13 @@
 {% block title %}حقوق{% endblock %}
 
 {% block content %}
-  <div class="page-h"><h1>صورت‌حساب حقوق</h1><div class="side-c"><a href="{% url 'finance:payroll_new' %}" class="btn btn-p">＋ صدور حقوق</a></div></div>
+  <div class="page-h"><h1>همه‌ی صورت‌حساب‌های حقوق</h1><div class="side-c"><a href="{% url 'finance:payroll' %}" class="btn">حقوقِ ماه</a><a href="{% url 'finance:payroll_new' %}" class="btn btn-p">＋ صدور حقوق</a></div></div>
   {% include "finance/_nav.html" %}
 
   <form method="get" class="glass filters">
     <select name="colleague" class="rich-select" onchange="this.form.submit()"><option value="">همه‌ی همکاران</option>{% for c in colleagues %}<option value="{{ c.id }}" data-color="{{ c.color }}"{% if c.avatar %} data-img="{{ c.avatar.url }}"{% endif %} {% if filters.colleague == c.id|stringformat:'s' %}selected{% endif %}>{{ c.full_name }}</option>{% endfor %}</select>
     <select name="month" onchange="this.form.submit()"><option value="">همه‌ی ماه‌ها</option>{% for num,name in months %}<option value="{{ num }}" {% if filters.month == num|stringformat:'s' %}selected{% endif %}>{{ name }}</option>{% endfor %}</select>
-    {% if filters.colleague or filters.month %}<a href="{% url 'finance:payroll' %}" class="chip">✕ حذف فیلتر</a>{% endif %}
+    {% if filters.colleague or filters.month %}<a href="{% url 'finance:payroll_all' %}" class="chip">✕ حذف فیلتر</a>{% endif %}
   </form>
 
   <section class="card glass">
@@ -26,7 +26,7 @@
               <td class="num-c" style="font-weight:700">{{ p.total|money }}</td>
               {% with bal=balances|dictkey:p.colleague_id catid=salary_cat|dictkey:p.colleague_id %}
               <td class="num-c">
-                {% if catid %}<a href="{% url 'finance:ledger' %}?category={{ catid }}" class="lnk" title="مشاهده‌ی گردش حساب" onclick="event.stopPropagation()" style="font-weight:700;{% if bal > 0 %}color:var(--danger){% elif bal < 0 %}color:var(--warning){% endif %}">{{ bal|money }} ↗</a>{% else %}{{ bal|money }}{% endif %}
+                {% if catid %}<a href="{% url 'finance:payroll_person' p.colleague_id %}" class="lnk" title="مشاهده‌ی گردش حساب" onclick="event.stopPropagation()" style="font-weight:700;{% if bal > 0 %}color:var(--danger){% elif bal < 0 %}color:var(--warning){% endif %}">{{ bal|money }} ↗</a>{% else %}{{ bal|money }}{% endif %}
               </td>
               {% endwith %}
               <td style="white-space:nowrap">

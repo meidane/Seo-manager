@@ -1,0 +1,16 @@
+{% load seo_extras %}
+<div class="fx-detail">
+  <div class="fx-act start">
+    <a class="btn btn-sm btn-p" href="{% url 'finance:invoice_new' %}?project={{ p.id }}">＋ فاکتور جدید</a>
+    <a class="btn btn-sm" href="{% url 'finance:transactions' %}?project={{ p.id }}">تراکنش‌ها</a>
+    <a class="btn btn-sm" href="{{ p.get_absolute_url }}">صفحه‌ی پروژه</a>
+  </div>
+  <h4>فاکتورها</h4>
+  <div class="fx-flow"><table class="fx-table"><thead><tr><th>شماره</th><th>تاریخ</th><th>شرح</th><th>مبلغ</th><th>مانده</th></tr></thead><tbody>
+    {% for i in invs %}<tr><td><a class="lnk" href="{% url 'finance:invoice_edit_page' i.inv.id %}">#{{ i.inv.number|fa_digits }}</a></td><td class="n">{{ i.inv.issue_date|jalali }}</td><td class="d"><span title="{{ i.inv.description }}">{{ i.inv.description|default:'—' }}</span></td><td class="n">{{ i.total|money }}</td><td class="n">{% if i.open %}<b class="wd">{{ i.open|money }}</b>{% else %}<span class="tag t-ok">پرداخت شد</span>{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="5" class="fx-empty">فاکتوری ثبت نشده.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <h4>گردشِ حساب</h4>
+  {% include "finance/_flow_table.html" with in_label="دریافتی" out_label="فاکتور / هزینه" %}
+  <p class="fx-foot">مانده‌ی گردشِ حساب = دریافتی منهای فاکتورها منهای هزینه‌های پروژه. عددِ منفی یعنی هنوز به ما بدهکارند یا برایشان هزینه کرده‌ایم.</p>
+</div>

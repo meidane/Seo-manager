@@ -395,7 +395,7 @@
     <div class="card-h"><h3>گردشِ حساب پروژه (فاکتورها و تراکنش‌ها)</h3>
       <div class="side-c" style="gap:8px">
         {% if fin_project_balance %}<span class="tag {% if fin_project_balance > 0 %}t-warn{% elif fin_project_balance < 0 %}t-bad{% endif %}">مانده‌ی پروژه: {{ fin_project_balance|money }}</span>{% endif %}
-        <a href="{% url 'finance:ledger' %}?project={{ project.pk }}" class="btn btn-sm">گزارشِ کامل ↗</a>
+        <a href="{% url 'finance:project_account' project.pk %}" class="btn btn-sm">حسابِ کاملِ پروژه</a>
       </div>
     </div>
     {% if fin_rows %}

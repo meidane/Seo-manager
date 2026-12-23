@@ -62,7 +62,7 @@
     <div class="card-h"><h3>گزارشِ حسابِ حقوقِ همکار</h3>
       <div class="side-c">
         <span class="tag {% if sal_balance > 0 %}t-warn{% elif sal_balance < 0 %}t-bad{% else %}t-mute{% endif %}" title="مانده‌ی کلِ حساب با همکار (تعهد − پرداخت)">مانده: {{ sal_balance|money }}</span>
-        <a href="{% url 'finance:ledger' %}?category={{ sal_ledger.rows.0.ref_id|default:'' }}" class="mini" style="display:none"></a>
+        <a href="{% url 'finance:payroll_person' payroll.colleague_id %}" class="btn btn-sm">حسابِ {{ payroll.colleague.full_name }}</a>
       </div>
     </div>
     <div class="sheet-wrap">

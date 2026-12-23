@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load seo_extras %}
+{% block title %}مغایرت‌ها{% endblock %}
+{% block content %}
+  <div class="page-h"><h1>مغایرت‌ها</h1><span class="range-note">{% if total %}<b>{{ total|fa_digits }}</b> مورد برای بررسی{% endif %}</span></div>
+  {% include "finance/_nav.html" %}
+  <div id="fx-live" data-fin-live>
+  {% for g in groups %}
+    <section class="card glass fx-check">
+      <div class="card-h"><h3>{{ g.title }} <span class="tag {% if g.level == 'bad' %}t-bad{% else %}t-warn{% endif %}">{{ g.rows|length|fa_digits }}</span></h3></div>
+      {% if g.hint %}<p class="fx-note">{{ g.hint }}</p>{% endif %}
+      {% for r in g.rows %}<div class="fx-chk">
+        <div><b>{{ r.text }}</b>{% if r.sub %}<small>{{ r.sub }}</small>{% endif %}</div>
+        {% if r.amount is not None %}<span class="n">{{ r.amount|money }}</span>{% endif %}
+        {% if r.tx %}<button type="button" class="btn btn-sm" data-tx-edit="{{ r.tx }}">اصلاح</button>{% elif r.url %}<a class="btn btn-sm" href="{{ r.url }}">{{ r.url_label }}</a>{% endif %}
+      </div>{% endfor %}
+    </section>
+  {% empty %}<section class="card glass"><div class="empty"><h4>مغایرتی پیدا نشد</h4><p>مانده‌ی بانک‌ها، حقوق‌ها، پروژه‌ها و تفکیک‌ها با هم می‌خوانند.</p></div></section>{% endfor %}
+  </div>
+{% endblock %}

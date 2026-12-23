@@ -1,0 +1,2 @@
+{% comment %}دکمه/لینکِ اصلاحِ یک ردیفِ گردشِ حساب (r: kind/ref_id): تراکنش = پنجرهٔ ویرایشِ سریع، فاکتور/حقوق = لینکِ واقعی.{% endcomment %}
+{% if r.kind == 'tx' %}<button type="button" class="mini" data-tx-edit="{{ r.ref_id }}">ویرایش</button>{% elif r.kind == 'invoice' %}<a class="mini" href="{% url 'finance:invoice_edit_page' r.ref_id %}">فاکتور</a>{% elif r.kind == 'payroll' %}<a class="mini" href="{% url 'finance:payroll_edit_page' r.ref_id %}">ویرایش</a>{% endif %}

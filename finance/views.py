@@ -1,6 +1,7 @@
 """ویوهای حسابداری (پایه) — داشبورد، بانک‌ها، بابت‌ها، تراکنش‌ها، ورود اکسل، حقوق."""
 import json
 
+from collections import defaultdict
 from datetime import date
 
 from django.contrib.auth.decorators import login_required
@@ -10,6 +11,7 @@ from django.core.paginator import Paginator
 from django.db.models import Max, Q, Sum
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from django.views.generic import TemplateView
 
@@ -123,7 +125,17 @@ class FinanceDashboardView(LoginRequiredMixin, FinancePermMixin, DateRangeMixin,
             'paid': sum(r['paid'] for r in salary_rows),
         }
 
-        from .alerts import compute_alerts
+        # «کارهای مانده» — همیشه کلی (نه بازه‌ای)
+        from .accounts import project_accounts, salary_accounts
+        from .checks import count, run_checks
+        sal = salary_accounts().values()
+        prj = project_accounts().values()
+        todo = {
+            'unassigned': Transaction.objects.filter(project__isnull=True, categories__isnull=True, splits__isnull=True).count(),
+            'salary_open': sum(a['open'] for a in sal), 'salary_n': sum(1 for a in sal if a['open']),
+            'due': sum(a['due'] for a in prj), 'due_n': sum(1 for a in prj if a['due']),
+            'checks': count(g for g in run_checks() if g['key'] != 'unassigned'),
+        }
         ctx.update({
             'income': income, 'expense': expense, 'net': income - expense,
             'banks': banks, 'bank_total': bank_total, 'cats': cats, 'cats_total': cats_total,
@@ -131,7 +143,7 @@ class FinanceDashboardView(LoginRequiredMixin, FinancePermMixin, DateRangeMixin,
             'salary_rows': salary_rows, 'salary_total': salary_total,
             # تفکیک‌شده = تخصیص‌یافته (پروژه/بابت در اسپلیت‌هاست)، نه «بدونِ پروژه/بابت»
             'unassigned': tx.filter(project__isnull=True, categories__isnull=True, splits__isnull=True).distinct().count(),
-            'fin_alerts': compute_alerts(),
+            'todo': todo,
             'page_title': 'حسابداری',
         })
         return ctx
@@ -171,6 +183,10 @@ class TransactionListView(LoginRequiredMixin, FinancePermMixin, TemplateView):
         if g.get('unassigned') == '1':
             # تراکنشِ تفکیک‌شده (اسپلیت دارد) بی‌تخصیص نیست — پروژه/بابتش در ردیف‌های تفکیک است
             qs = qs.filter(project__isnull=True, categories__isnull=True, splits__isnull=True).distinct()
+        # یک یا چند تراکنشِ مشخص (لینک از گزارش/مغایرت‌ها)
+        ids = [i for i in (g.get('ids') or '').split(',') if i.isdigit()]
+        if ids:
+            qs = qs.filter(pk__in=ids)
         # جستجو روی شرح سند + توضیحات
         q = (g.get('q') or '').strip()
         if q:
@@ -250,7 +266,160 @@ class ImportView(LoginRequiredMixin, FinancePermMixin, TemplateView):
         return ctx
 
 
+def _month_key(value):
+    """`1405-08` → (1405, 8)؛ نامعتبر → None."""
+    try:
+        y, m = (int(x) for x in str(value or '').split('-'))
+        return (y, m) if 1 <= m <= 12 and y > 1300 else None
+    except ValueError:
+        return None
+
+
+def _month_nav(key):
+    """ماهِ انتخابی + قبل/بعد برای نوارِ ماه."""
+    from core.jalali import MONTH_NAMES
+
+    def one(y, m):
+        return {'key': f'{y}-{m:02d}', 'y': y, 'm': m, 'name': MONTH_NAMES[m - 1], 'label': f'{MONTH_NAMES[m - 1]} {y}'}
+    y, m = key
+    return {'cur': one(y, m), 'prev': one(y - (m == 1), (m - 2) % 12 + 1), 'next': one(y + (m == 12), m % 12 + 1)}
+
+
+class PayrollMonthView(LoginRequiredMixin, FinancePermMixin, TemplateView):
+    """صفحهٔ «حقوق»: یک ماه، یک ردیف برای هر همکار — ثبت‌شده/پرداخت‌شده/مانده + پرداختِ اضافه.
+    محاسبه: `accounts.salary_accounts` (FIFO). کلیکِ ردیف = ثبت/ویرایش و گردشِ همان نفر، همان‌جا."""
+
+    template_name = 'finance/payroll_month.html'
+
+    def get_context_data(self, **kwargs):
+        from colleagues.models import Colleague
+        from core.jalali import today_jalali
+
+        from .accounts import last_payroll_before, salary_accounts, salary_month
+        ctx = super().get_context_data(**kwargs)
+        accs = salary_accounts()
+        keys = sorted({m['key'] for a in accs.values() for m in a['months']})
+        jt = today_jalali()
+        key = _month_key(self.request.GET.get('m')) or (keys[-1] if keys else (jt.year, jt.month))
+        rows, total = [], defaultdict(int)
+        for c in Colleague.objects.all():
+            a = accs.get(c.id)
+            active = c.status == Colleague.ACTIVE
+            st = salary_month(a, key)
+            if not st['row'] and not (a and (a['balance'] or active)):
+                continue   # بدونِ سابقهٔ حقوق، یا غیرفعالِ تسویه‌شده
+            r = {'c': c, 'acc': a, 'active': active, **st, 'month': st['row'], 'advance': a['advance'], 'balance': a['balance']}
+            if not st['row'] and active:
+                prev = last_payroll_before(c.id, key)
+                r['copy_total'] = int(prev.total) if prev else 0
+            rows.append(r)
+            total['owed'] += st['row']['owed'] if st['row'] else 0
+            total['paid'] += st['row']['paid'] if st['row'] else 0
+            total['open'] += st['row']['open'] if st['row'] else 0
+            total['prior'] += st['prior_open']
+            total['open_to'] += st['open_to']
+            total['advance'] += a['advance']
+        rows.sort(key=lambda r: (r['month'] is None and not r['balance'], -r['open_to'], r['c'].full_name))
+        missing = [r for r in rows if r.get('copy_total')]
+        ctx.update({
+            'rows': rows, 'total': dict(total), 'nav': _month_nav(key),
+            'month_opts': [_month_nav(k)['cur'] for k in sorted({*keys, key, (jt.year, jt.month)}, reverse=True)],
+            'missing': missing, 'missing_total': sum(r['copy_total'] for r in missing),
+            'page_title': 'حقوق',
+        })
+        return ctx
+
+
+class PayrollPersonView(LoginRequiredMixin, FinancePermMixin, TemplateView):
+    """حسابِ حقوقِ یک همکار: فرمِ همان ماه + وضعیتِ ماه‌ها + گردشِ حساب. `?partial=1` = همان محتوا زیرِ ردیفِ صفحهٔ حقوق."""
+
+    def get_template_names(self):
+        return ['finance/_payroll_person.html' if self.request.GET.get('partial') else 'finance/payroll_person.html']
+
+    def get_context_data(self, **kwargs):
+        from colleagues.models import Colleague
+        from core.jalali import today_jalali
+
+        from .accounts import last_payroll_before, salary_accounts, salary_month
+        from .ledger_data import salary_ledger
+        ctx = super().get_context_data(**kwargs)
+        c = get_object_or_404(Colleague, pk=kwargs['pk'])
+        acc = salary_accounts([c.id]).get(c.id) or {'months': [], 'owed': 0, 'paid': 0, 'balance': 0, 'open': 0,
+                                                    'advance': 0, 'payments': []}
+        jt = today_jalali()
+        key = _month_key(self.request.GET.get('m')) or (acc['months'][-1]['key'] if acc['months'] else (jt.year, jt.month))
+        st = salary_month(acc, key)
+        items, copied = (st['row']['items'] if st['row'] else []), None
+        if not st['row']:
+            prev = last_payroll_before(c.id, key)
+            if prev:
+                items, copied = [{'title': i.title, 'amount': int(i.amount)} for i in prev.items.all()], prev
+        ctx.update({'c': c, 'acc': acc, 'nav': _month_nav(key), 'month': st['row'], 'st': st, 'items': items,
+                    'copied': copied, 'months_desc': acc['months'][::-1], 'ledger': salary_ledger(c.id),
+                    'page_title': f'حقوقِ {c.full_name}'})
+        return ctx
+
+
+class ProjectAccountsView(LoginRequiredMixin, FinancePermMixin, TemplateView):
+    """«حساب پروژه‌ها»: یک ردیف برای هر پروژه (`accounts.project_accounts`) + ریزِ همان پروژه زیرِ ردیف."""
+
+    template_name = 'finance/projects.html'
+
+    def get_context_data(self, **kwargs):
+        from .accounts import project_accounts
+        ctx = super().get_context_data(**kwargs)
+        start, end, rctx = optional_range(self.request)
+        ctx.update(rctx)
+        accs = project_accounts(None, start, end)
+        rows, total = [], defaultdict(int)
+        for p in Project.objects.filter(id__in=accs):
+            a = accs[p.id]
+            if start and end and not (a['invoiced'] or a['received'] or a['spent'] or a['due'] or a['advance']):
+                continue
+            state = 'due' if a['due'] else 'over' if a['advance'] else 'ok'
+            rows.append(dict(a, p=p, state=state))
+            for k in ('invoiced', 'received', 'spent', 'profit', 'due', 'advance'):
+                total[k] += a[k]
+            total['n_' + state] += 1
+        rows.sort(key=lambda r: (-r['due'], -r['advance'], r['p'].name))
+        ctx.update({'rows': rows, 'total': dict(total), 'page_title': 'حساب پروژه‌ها'})
+        return ctx
+
+
+class ProjectAccountView(LoginRequiredMixin, FinancePermMixin, TemplateView):
+    """حسابِ یک پروژه: فاکتورها با وضعیتِ پرداخت + گردشِ حساب. `?partial=1` = زیرِ ردیفِ «حساب پروژه‌ها»."""
+
+    def get_template_names(self):
+        return ['finance/_project_account.html' if self.request.GET.get('partial') else 'finance/project_account.html']
+
+    def get_context_data(self, **kwargs):
+        from .accounts import invoice_rows, project_accounts
+        from .ledger_data import project_ledger
+        ctx = super().get_context_data(**kwargs)
+        p = get_object_or_404(Project, pk=kwargs['pk'])
+        invs, _ = invoice_rows([p.id])
+        acc = project_accounts([p.id]).get(p.id)
+        ctx.update({'p': p, 'acc': acc, 'invs': invs[::-1], 'ledger': project_ledger(p.id),
+                    'page_title': f'حسابِ {p.name}'})
+        return ctx
+
+
+class ChecksView(LoginRequiredMixin, FinancePermMixin, TemplateView):
+    """«مغایرت‌ها» — `checks.run_checks`."""
+
+    template_name = 'finance/checks.html'
+
+    def get_context_data(self, **kwargs):
+        from .checks import count, run_checks
+        ctx = super().get_context_data(**kwargs)
+        groups = run_checks()
+        ctx.update({'groups': groups, 'total': count(groups), 'page_title': 'مغایرت‌ها'})
+        return ctx
+
+
 class PayrollListView(LoginRequiredMixin, FinancePermMixin, TemplateView):
+    """همهٔ صورت‌حساب‌های حقوق (فهرستِ خام با فیلتر) — صفحهٔ اصلی `PayrollMonthView` است."""
+
     template_name = 'finance/payroll.html'
 
     def get_context_data(self, **kwargs):
@@ -452,6 +621,8 @@ class LedgerView(LoginRequiredMixin, FinancePermMixin, TemplateView):
 
         # شرطِ طلایی: دقیقاً یکی از پروژه/بابت انتخاب شده باشد
         if bool(project_id) == bool(category_id):
+            from .accounts import months_summary
+            ctx['months_sum'] = months_summary()
             ctx['rows'] = None
             ctx['invalid_filter'] = True
             return ctx
@@ -477,8 +648,17 @@ class LedgerView(LoginRequiredMixin, FinancePermMixin, TemplateView):
             cat = Category.objects.filter(id=category_id).select_related('colleague').first()
             ctx['selected_category'] = cat
             cat_name = cat.name if cat else ''
+            # بابتِ حقوق: همان منبعِ واحدِ صفحهٔ حقوق (ledger_data.salary_ledger)
+            is_sal = bool(cat and cat.colleague_id and cat.is_salary)
+            if is_sal:
+                from .ledger_data import salary_ledger
+                data = salary_ledger(cat.colleague_id, start, end)
+                rows = data['rows']
+                if bank_ids:
+                    bank_names = set(BankAccount.objects.filter(id__in=bank_ids).values_list('name', flat=True))
+                    rows = [r for r in rows if r['kind'] != 'tx' or r['bank'] in bank_names]
             # تراکنش‌های این بابت یا اسپلیت‌های همین بابت → واریز/برداشت
-            tx = (Transaction.objects.select_related('bank_account')
+            tx = Transaction.objects.none() if is_sal else (Transaction.objects.select_related('bank_account')
                   .prefetch_related('categories', 'splits')
                   .filter(Q(categories__id=category_id) | Q(splits__category_id=category_id)).distinct())
             if start and end:
@@ -511,7 +691,7 @@ class LedgerView(LoginRequiredMixin, FinancePermMixin, TemplateView):
                     })
             # بابتِ حقوق → حقوق‌های همکار (تاریخ = اولِ ماهِ ثبت) به‌عنوان واریز؛ اجزای هر
             # حقوق به‌صورتِ ردیف‌های فرزند (children) نمایش داده می‌شوند (گزارشِ بااجزا).
-            if cat and cat.colleague_id:
+            if cat and cat.colleague_id and not is_sal:
                 for p in Payroll.objects.filter(colleague_id=cat.colleague_id).prefetch_related('items'):
                     try:
                         d = j2g(p.year, p.month, 1)
@@ -526,8 +706,14 @@ class LedgerView(LoginRequiredMixin, FinancePermMixin, TemplateView):
                         })
 
         # مانده‌ی تجمعی به ترتیبِ تاریخِ صعودی محاسبه می‌شود (پایدار)، سپس نمایش نزول (جدید→قدیم)
+        # پروژه/حقوق: مانده روی کلِ تاریخ است؛ در نمای بازه‌ای «مانده از قبل» جدا نشان داده می‌شود
+        ctx['opening'] = 0
+        if project_id or is_sal:
+            rows = rows[::-1]   # منبعِ واحد جدید→قدیم می‌دهد؛ ترتیبِ داخلِ یک روز حفظ شود
+            if rows and start and end and not bank_ids:
+                ctx['opening'] = rows[0]['balance'] - rows[0]['deposit'] + rows[0]['withdrawal']
         rows.sort(key=lambda r: r['date'])
-        bal = 0
+        bal = ctx['opening']
         tot_d = tot_w = 0
         for r in rows:
             bal += r['deposit'] - r['withdrawal']
@@ -547,10 +733,12 @@ class LedgerView(LoginRequiredMixin, FinancePermMixin, TemplateView):
         ctx['ledger_alert'] = None
         if project_id:
             pb = project_balance(project_id)
+            ctx['account_url'] = reverse('finance:project_account', args=[project_id])
             if pb > 0:
                 ctx['ledger_alert'] = 'مانده‌ی این پروژه مثبت است (واریزی بیش از فاکتورها) — شاید فاکتوری ثبت نشده باشد.'
         elif ctx.get('selected_category') and ctx['selected_category'].colleague_id:
             sb = salary_balance(ctx['selected_category'].colleague_id)
+            ctx['account_url'] = reverse('finance:payroll_person', args=[ctx['selected_category'].colleague_id])
             if sb < 0:
                 ctx['ledger_alert'] = 'پرداختِ حقوق بیش از تعهد است (اضافه‌پرداخت).'
         return ctx
@@ -757,6 +945,27 @@ def tx_edit(request, pk):
     # هشدارِ نرم (بدونِ بلاک) اگر این نسبت‌دهی ناسازگاریِ حسابداری ساخت
     warning = _tx_anomaly_warning(t)
     return JsonResponse({'ok': True, 'warning': warning})
+
+
+@login_required
+@require_finance
+@require_http_methods(['GET'])
+def tx_info(request, pk):
+    """یک تراکنش + گزینه‌های پروژه/بابت — برای پنجرهٔ ویرایشِ سریع (`finance_quick.js`) از هر گزارشی."""
+    t = get_object_or_404(Transaction.objects.select_related('bank_account', 'project'), pk=pk)
+    splits = list(t.splits.select_related('project'))
+    projects = dict(Project.objects.filter(status=Project.ACTIVE, personal_owner__isnull=True).values_list('id', 'name'))
+    for p in [t.project, *(s.project for s in splits)]:   # پروژهٔ غیرفعالِ فعلی هم باید در فهرست بماند
+        if p:
+            projects.setdefault(p.id, p.name)
+    return JsonResponse({
+        'id': t.id, 'date': format_jalali(t.date), 'bank': t.bank_account.name, 'description': t.description,
+        'amount': int((t.deposit or 0) + (t.withdrawal or 0)), 'dir': 'in' if t.deposit else 'out',
+        'project': t.project_id, 'categories': [c.id for c in t.categories.all()], 'note': t.note,
+        'splits': [{'amount': int(s.amount), 'project': s.project_id, 'category': s.category_id, 'note': s.note} for s in splits],
+        'opts': {'projects': [{'id': i, 'name': n} for i, n in projects.items()],
+                 'categories': [{'id': c.id, 'name': c.name} for c in Category.objects.all()]},
+    })
 
 
 @login_required
@@ -1200,6 +1409,35 @@ def payroll_edit(request, pk):
     if 'items' in d:
         _save_payroll_items(p, d['items'])
     return JsonResponse({'ok': True, 'id': p.id, 'total': p.total})
+
+
+@login_required
+@require_finance
+@require_http_methods(['POST'])
+def payroll_copy_month(request):
+    """ثبتِ یک‌جای حقوقِ یک ماه از روی آخرین حقوقِ هر نفر. بدنه: `{m: '1405-09', colleagues: [id]}`.
+    کسی که همان ماه حقوقِ ثبت‌شده دارد دست نمی‌خورد."""
+    from django.db import transaction
+
+    from colleagues.models import Colleague
+
+    from .accounts import last_payroll_before
+    d = _body(request)
+    key = _month_key(d.get('m'))
+    ids = [int(x) for x in (d.get('colleagues') or []) if str(x).isdigit()]
+    if not key or not ids:
+        return JsonResponse({'detail': 'ماه و همکار لازم است'}, status=400)
+    made = 0
+    with transaction.atomic():
+        for c in Colleague.objects.filter(id__in=ids, status=Colleague.ACTIVE):
+            prev = last_payroll_before(c.id, key)
+            if not prev:
+                continue
+            p, new = Payroll.objects.get_or_create(colleague_id=c.id, year=key[0], month=key[1])
+            if new:
+                PayrollItem.objects.bulk_create([PayrollItem(payroll=p, title=i.title, amount=i.amount) for i in prev.items.all()])
+                made += 1
+    return JsonResponse({'ok': True, 'made': made})
 
 
 # ── API: فاکتور ───────────────────────────────────────────────────────────

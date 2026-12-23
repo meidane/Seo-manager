@@ -344,6 +344,45 @@
     return '<svg class="ic' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="' + (window.ICON_SPRITE || '/static/img/icons.svg') + '#' + name + '"/></svg>';
   }
 
+  /* ── ردیف‌های کلیکی = لینکِ واقعی ──
+     ردیفی که با `onclick="location.href='…'"` باز می‌شود (یا `[data-row-link]` که داخلش لینک دارد):
+     Ctrl/⌘/کلیکِ وسط → تبِ جدید؛ و با رفتنِ ماوس روی هر خانه، متنش در یک <a> واقعی می‌نشیند تا
+     کلیک‌راست → «باز کردن در تبِ جدید» هم کار کند. */
+  const ROW_SEL = '[onclick*="location.href"],[data-row-link],.cat-row,.fx-row,.bank-card';
+  const BUSY = 'a[href],button,input,select,textarea,label,[contenteditable]';
+  function rowUrl(row) {
+    const m = (row.getAttribute('onclick') || '').match(/location\.href\s*=\s*['"]([^'"]+)['"]/);
+    if (m) return m[1];
+    const a = row.querySelector('a[href]');
+    return a ? a.getAttribute('href') : '';
+  }
+  function rowOf(e) {
+    if (!e.target.closest || e.target.closest(BUSY)) return null;
+    const row = e.target.closest(ROW_SEL);
+    return row && !row.matches('button') ? row : null;
+  }
+  function newTab(e) {
+    if (!(e.button === 1 || (e.button === 0 && (e.ctrlKey || e.metaKey)))) return;
+    const row = rowOf(e), url = row && rowUrl(row);
+    if (!url) return;
+    e.preventDefault(); e.stopPropagation();
+    window.open(url, '_blank', 'noopener');
+  }
+  document.addEventListener('click', newTab, true);
+  document.addEventListener('auxclick', newTab, true);
+  document.addEventListener('mousedown', (e) => { if (e.button === 1 && rowOf(e)) e.preventDefault(); });
+  document.addEventListener('pointerover', (e) => {
+    const td = e.pointerType !== 'touch' && e.target.closest && e.target.closest('td');
+    if (!td || td.dataset.lk || td.querySelector(BUSY) || !td.textContent.trim()) return;
+    const row = td.closest('tr[onclick*="location.href"]');
+    if (!row) return;
+    td.dataset.lk = '1';
+    const a = document.createElement('a');
+    a.href = rowUrl(row); a.className = 'row-a'; a.tabIndex = -1;
+    a.addEventListener('click', (ev) => { if (!ev.ctrlKey && !ev.metaKey && !ev.shiftKey) ev.preventDefault(); else ev.stopPropagation(); });
+    a.append(...td.childNodes); td.append(a);
+  });
+
   window.App = {
     icon,
     csrf: CSRF,

@@ -4,6 +4,7 @@ include می‌شود هم به‌تنهایی با `?partial=1` (فیلتر/ت�
 <span hidden data-range-key="{{ range_key }}" data-range-note="{% if range_start_fa %}{{ range_start_fa }} تا {{ range_end_fa }} — {{ range_days|fa_digits }} روز{% elif range_label %}{{ range_label }}{% endif %}"></span>
 {% if invalid_filter %}
   {# نمای کلیِ تبِ گزارش: جدولِ سود و زیان بر اساس بابت؛ کلیکِ هر ردیف → گردشِ حسابِ همان بابت #}
+  {% include "finance/_months_report.html" %}
   {% include "finance/_pnl_report.html" %}
   <section class="card glass"><div class="empty" style="padding:22px 20px">
     <p style="color:var(--text-faint);font-size:12.5px">برای دیدنِ <b>گردشِ حساب</b>، روی ردیفِ یک بابت در جدولِ بالا بزن، یا از فیلترها <b>یک پروژه</b> یا <b>یک بابت</b> را انتخاب کن.</p>
@@ -12,6 +13,7 @@ include می‌شود هم به‌تنهایی با `?partial=1` (فیلتر/ت�
   <div class="glass" style="padding:10px 14px;margin-bottom:10px;display:flex;gap:8px;align-items:center;font-size:13px">
     <span style="color:var(--text-dim)">گردشِ حساب:</span>
     {% if mode == 'project' %}<b>پروژه‌ی {{ selected_project.name }}</b>{% else %}<b>بابتِ {{ selected_category.name }}</b>{% if selected_category.colleague_id %}<span class="tag t-mute">حقوقِ همکار</span>{% endif %}{% endif %}
+    {% if account_url %}<a href="{{ account_url }}" class="btn btn-sm" style="margin-inline-start:auto">صفحه‌ی این حساب</a>{% endif %}
   </div>
   {% if ledger_alert %}<div class="alert a-yel" style="border-radius:var(--r-sm);margin-bottom:10px;cursor:default"><span style="font-size:15px">{% icon 'warning' %}</span> <span>{{ ledger_alert }}</span></div>{% endif %}
   <div class="sheet-wrap">
@@ -25,6 +27,7 @@ include می‌شود هم به‌تنهایی با `?partial=1` (فیلتر/ت�
         <th style="width:130px">واریز</th>
         <th style="width:130px">برداشت</th>
         <th style="width:140px">مانده</th>
+        <th style="width:64px"></th>
       </tr></thead>
       <tbody>
         {% for r in rows %}
@@ -32,14 +35,14 @@ include می‌شود هم به‌تنهایی با `?partial=1` (فیلتر/ت�
             <td class="num-c">{{ forloop.counter|fa_digits }}</td>
             <td class="num-c">{{ r.date_fa }}</td>
             <td style="text-align:right">
-              {% if r.kind == 'invoice' %}<span class="tag t-warn" style="margin-inline-end:4px">فاکتور</span>{% elif r.kind == 'payroll' %}<span class="tag t-ok" style="margin-inline-end:4px">حقوق</span>{% elif r.split %}<span class="tag t-mute" style="margin-inline-end:4px">تفکیک</span>{% endif %}{% if r.lines %}<span class="lg-caret">▸</span> {% endif %}{{ r.title }}
-              {% if r.kind == 'invoice' %}<a href="{% url 'finance:invoice_edit_page' r.ref_id %}" target="_blank" rel="noopener" class="lnk" onclick="event.stopPropagation()" title="بازکردنِ فاکتور در تبِ جدید" style="margin-inline-start:6px">↗</a>{% endif %}
+              {% if r.kind == 'invoice' %}<span class="tag t-warn" style="margin-inline-end:4px">فاکتور</span>{% elif r.kind == 'payroll' %}<span class="tag t-ok" style="margin-inline-end:4px">حقوق</span>{% elif r.split %}<span class="tag t-mute" style="margin-inline-end:4px">تفکیک</span>{% endif %}{% if r.lines %}<span class="lg-caret">▸</span> {% endif %}{{ r.title }}{% if r.info %} <span class="fx-note">({{ r.info|money }} به حسابِ خودش واریز شده؛ در مانده حساب نمی‌شود)</span>{% endif %}
             </td>
             <td>{% if r.cat %}<span style="color:var(--text-dim);font-size:12px">{{ r.cat }}</span>{% else %}—{% endif %}</td>
             <td>{% if r.bank %}<span class="tag t-mute" style="white-space:nowrap">{{ r.bank }}</span>{% else %}—{% endif %}</td>
             <td class="num {% if r.deposit %}dep{% endif %}">{% if r.deposit %}{{ r.deposit|money }}{% else %}—{% endif %}</td>
             <td class="num {% if r.withdrawal %}wd{% endif %}">{% if r.withdrawal %}{{ r.withdrawal|money }}{% else %}—{% endif %}</td>
             <td class="num-c" style="font-weight:700;{% if r.balance < 0 %}color:var(--danger){% endif %}">{{ r.balance|money }}</td>
+            <td>{% include "finance/_row_action.html" %}</td>
           </tr>
           {% for ch in r.children %}
           <tr class="split-child">
@@ -47,7 +50,7 @@ include می‌شود هم به‌تنهایی با `?partial=1` (فیلتر/ت�
             <td style="text-align:right;color:var(--text-dim)"><span class="split-mark">└</span> {{ ch.title }}</td>
             <td></td><td></td>
             <td class="num dep" style="opacity:.75">{{ ch.amount|money }}</td>
-            <td></td><td></td>
+            <td></td><td></td><td></td>
           </tr>
           {% endfor %}
           {% for li in r.lines %}
@@ -58,17 +61,18 @@ include می‌شود هم به‌تنهایی با `?partial=1` (فیلتر/ت�
             <td></td>
             <td></td>
             <td class="num wd" style="opacity:.75">{{ li.total|money }}</td>
-            <td></td>
+            <td></td><td></td>
           </tr>
           {% endfor %}
         {% endfor %}
+        {% if opening %}<tr><td></td><td></td><td style="text-align:right;color:var(--text-dim)">مانده از قبلِ این بازه</td><td></td><td></td><td></td><td></td><td class="num-c" style="font-weight:700">{{ opening|money }}</td><td></td></tr>{% endif %}
       </tbody>
       <tfoot>
         <tr style="border-top:2px solid var(--stroke);font-weight:700">
           <td></td><td></td><td style="text-align:right">جمع</td><td></td><td></td>
           <td class="num dep">{{ total_deposit|money }}</td>
           <td class="num wd">{{ total_withdrawal|money }}</td>
-          <td class="num-c" style="{% if final_balance < 0 %}color:var(--danger){% else %}color:var(--info){% endif %}">{{ final_balance|money }}</td>
+          <td class="num-c" style="{% if final_balance < 0 %}color:var(--danger){% else %}color:var(--info){% endif %}">{{ final_balance|money }}</td><td></td>
         </tr>
       </tfoot>
     </table>

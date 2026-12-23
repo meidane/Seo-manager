@@ -129,7 +129,9 @@
 | مانده‌ی گردش حساب (پروژه/حقوق) | `finance/balances.py: project_balances/salary_balances` (منبع واحدِ ستونِ مانده + بنر + هشدار) |
 | هشدارهای مدیریتیِ تیم/فرد (داشبورد + گزارشِ MCP) | `dashboard/manage_alerts.py: management_boxes` |
 | حضورغیاب (worktracker) برای نمایش | `colleagues/worktracker.py: today_all/user_detail/prepare_day` + `_attendance_day.html` |
-| هشدارهای حسابداری (نرم) | `finance/alerts.py: compute_alerts` (بانکِ منفی/پروژه‌ی مثبت/اضافه‌پرداختِ حقوق) + `_tx_anomaly_warning` |
+| مغایرت‌های حسابداری | `finance/checks.py: run_checks` (صفحهٔ «مغایرت‌ها»، داشبورد، MCP) |
+| ماندهٔ حقوق / حسابِ پروژه | `finance/accounts.py` (صفحه‌ها، داشبورد، MCP) |
+| ردیفِ کلیکی = لینک (Ctrl/کلیکِ وسط/کلیک‌راست → تبِ جدید) | خودکار در `app.js` برای `onclick="location.href='…'"` یا `data-row-link`؛ ناوبری را داخلِ هندلرِ JSِ دیگر ننویس |
 | پیشنهادِ هوشمندِ پروژه/بابتِ تراکنشِ تکراری (امضای IBAN/کارت + حافظه) | `finance/tx_suggest.py: signatures/suggestions_for` (روشِ A؛ `TransactionListView` + `tx_apply_suggestions`) |
 
 ## دستورهای کلیدی

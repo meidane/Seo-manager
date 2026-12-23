@@ -1,0 +1,184 @@
+/* رفتارِ مشترکِ صفحه‌های حسابداری (از finance/_nav.html بار می‌شود):
+   - `[data-tx-edit=id]` → پنجرهٔ ویرایشِ سریعِ تراکنش (پروژه/بابت/توضیح/تفکیک) بدونِ ترکِ صفحه
+   - `.fx-row[data-exp=url]` → بازکردنِ جزئیات زیرِ همان ردیف
+   - فرمِ حقوقِ ماه، ثبتِ یک‌جای حقوق، جستجو/فیلترِ حساب پروژه‌ها
+   بعد از هر ذخیره فقط `[data-fin-live]` از سرور تازه می‌شود؛ ردیف‌های باز و فیلترها می‌مانند. */
+(function () {
+  'use strict';
+  if (window.__finQuick) return; window.__finQuick = 1;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const num = v => parseInt(String(v || '').replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[^\d-]/g, ''), 10) || 0;
+  const fmt = n => Math.round(n).toLocaleString('en-US');
+
+  // ── تازه‌سازیِ درجا ──
+  async function refresh() {
+    const live = document.querySelector('[data-fin-live]');
+    if (!live) {
+      if (document.querySelector('[data-range-scope]') && App.rangeReload) return App.rangeReload(location.href);
+      return location.reload();
+    }
+    const open = [...live.querySelectorAll('.fx-row.open')].map(r => r.dataset.key);
+    const q = live.querySelector('[data-fx-search]'), st = live.querySelector('[data-fx-state].on');
+    const keep = { q: q && q.value, st: st && st.dataset.fxState };
+    const html = await fetch(location.href, { credentials: 'same-origin' }).then(r => r.text());
+    const next = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-fin-live]');
+    if (!next) return location.reload();
+    live.innerHTML = next.innerHTML;
+    ready(live);
+    const q2 = live.querySelector('[data-fx-search]');
+    if (q2) { q2.value = keep.q || ''; setState(live, keep.st || ''); }
+    open.forEach(k => { const r = live.querySelector('.fx-row[data-key="' + k + '"]'); if (r) expand(r); });
+  }
+
+  // ── جزئیاتِ زیرِ ردیف ──
+  async function expand(row) {
+    const btn = row.querySelector('[data-exp-btn]');
+    const nx = row.nextElementSibling;
+    if (nx && nx.classList.contains('fx-exp')) {
+      nx.remove(); row.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); btn.textContent = 'جزئیات'; return;
+    }
+    row.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); btn.textContent = 'بستن';
+    const tr = document.createElement('tr'); tr.className = 'fx-exp';
+    tr.innerHTML = '<td colspan="' + row.cells.length + '"><div class="fx-empty">در حال بارگذاری…</div></td>';
+    row.after(tr);
+    const u = row.dataset.exp;
+    try {
+      const r = await fetch(u + (u.includes('?') ? '&' : '?') + 'partial=1', { credentials: 'same-origin' });
+      if (!r.ok) throw 0;
+      tr.firstElementChild.innerHTML = await r.text(); ready(tr);
+    } catch (_) { tr.firstElementChild.innerHTML = '<div class="fx-empty">بارگذاری نشد. دوباره امتحان کن.</div>'; }
+  }
+
+  // ── فیلترِ سمتِ مرورگر ──
+  function filter(live) {
+    const q = (live.querySelector('[data-fx-search]') || {}).value || '', on = live.querySelector('[data-fx-state].on');
+    const st = on ? on.dataset.fxState : '', s = q.trim().toLowerCase();
+    live.querySelectorAll('.fx-row').forEach(r => {
+      const hide = (st && r.dataset.state !== st) || (s && !(r.dataset.name || '').toLowerCase().includes(s));
+      r.hidden = hide;
+      const nx = r.nextElementSibling; if (nx && nx.classList.contains('fx-exp')) nx.hidden = hide;
+    });
+  }
+  function setState(live, st) { live.querySelectorAll('[data-fx-state]').forEach(b => b.classList.toggle('on', b.dataset.fxState === st)); filter(live); }
+
+  // ── فرمِ حقوق ──
+  function paySum(f) { let s = 0; f.querySelectorAll('[data-a]').forEach(i => { s += num(i.value); }); f.querySelector('[data-pay-sum]').textContent = fmt(s); }
+  function ready(root) {
+    if (App.initMoney) App.initMoney(root);
+    root.querySelectorAll('[data-pay-form]').forEach(paySum);
+  }
+
+  // ── پنجرهٔ ویرایشِ تراکنش ──
+  async function editTx(id) {
+    const t = await App.fetchJSON('/finance/api/tx/' + id + '/info/');
+    const options = (list, sel, empty) => '<option value="">' + empty + '</option>' +
+      list.map(o => '<option value="' + o.id + '"' + (o.id === sel ? ' selected' : '') + '>' + esc(o.name) + '</option>').join('');
+    let cats = t.categories.slice();
+    const root = App.openModal(
+      '<div class="modal-h"><h3>ویرایشِ تراکنش</h3><button type="button" class="x" data-x aria-label="بستن">×</button></div>' +
+      '<div class="modal-b fx-tx"><div class="fx-txh"><b class="' + (t.dir === 'in' ? 'dep' : 'wd') + '">' + (t.dir === 'in' ? 'واریز ' : 'برداشت ') + fmt(t.amount) + '</b>' +
+      '<span>' + esc(t.date) + ' · ' + esc(t.bank) + '</span><small>' + esc(t.description) + '</small></div>' +
+      '<div data-single><div class="field"><label>پروژه</label><select data-p>' + options(t.opts.projects, t.project, 'بدون پروژه') + '</select></div>' +
+      '<div class="field"><label>بابت</label><div class="fx-cats" data-cats></div><select data-c>' + options(t.opts.categories, null, '＋ افزودنِ بابت') + '</select></div></div>' +
+      '<div class="field"><label>توضیح</label><input class="input" data-n maxlength="255"></div>' +
+      '<div data-splits></div><div class="fx-act start"><button type="button" class="btn btn-sm" data-add-split>＋ تقسیم بینِ چند پروژه یا بابت</button><span data-rest></span></div></div>' +
+      '<div class="modal-f"><a class="btn" href="/finance/transactions/?ids=' + t.id + '">در صفحه‌ی تراکنش‌ها</a><button type="button" class="btn btn-p" data-save>ذخیره</button></div>', { wide: true });
+    const $ = s => root.querySelector(s), box = $('[data-splits]');
+    $('[data-n]').value = t.note || '';
+    const had = t.splits.length > 0;
+    function drawCats() {
+      $('[data-cats]').innerHTML = cats.map(c => { const o = t.opts.categories.find(x => x.id === c); return '<button type="button" class="chip on" data-rm="' + c + '">' + esc(o ? o.name : c) + ' ×</button>'; }).join('');
+    }
+    const amount = r => Math.abs(num(r.querySelector('[data-sa]').value));
+    function rest() {
+      const rows = [...box.children], left = t.amount - rows.reduce((s, r) => s + amount(r), 0);
+      $('[data-single]').hidden = rows.length > 0;
+      $('[data-add-split]').textContent = rows.length ? '＋ بخشِ دیگر' : '＋ تقسیم بینِ چند پروژه یا بابت';
+      $('[data-rest]').innerHTML = !rows.length ? '' : left === 0 ? '<span class="tag t-ok">جمع درست است</span>' :
+        left > 0 ? '<span class="tag t-warn">' + fmt(left) + ' هنوز تقسیم نشده</span>' : '<span class="tag t-bad">' + fmt(-left) + ' بیشتر از مبلغِ تراکنش</span>';
+      return left;
+    }
+    function addSplit(s) {
+      const d = document.createElement('div'); d.className = 'fx-split';
+      d.innerHTML = '<input class="input money" data-sa dir="ltr" inputmode="numeric" placeholder="مبلغ" aria-label="مبلغ"><select data-sp aria-label="پروژه">' + options(t.opts.projects, s.project, 'بدون پروژه') +
+        '</select><select data-sc aria-label="بابت">' + options(t.opts.categories, s.category, 'بدون بابت') + '</select><input class="input" data-sn placeholder="توضیح" maxlength="255" aria-label="توضیح"><button type="button" class="mini" data-del aria-label="حذفِ بخش">×</button>';
+      box.append(d);
+      d.querySelector('[data-sa]').value = s.amount ? fmt(Math.abs(s.amount)) : ''; d.querySelector('[data-sn]').value = s.note || '';
+      rest();
+    }
+    t.splits.forEach(addSplit); drawCats(); rest();
+    $('[data-c]').onchange = e => { const v = +e.target.value; if (v && !cats.includes(v)) cats.push(v); e.target.value = ''; drawCats(); };
+    $('[data-cats]').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { cats = cats.filter(c => c !== +b.dataset.rm); drawCats(); } };
+    $('[data-add-split]').onclick = () => {
+      // اولین تقسیم: تخصیصِ فعلی می‌شود بخشِ اول، باقی برای بخشِ دوم
+      if (!box.children.length) addSplit({ project: +$('[data-p]').value || null, category: cats[0] || null });
+      else { const left = rest(); addSplit({ amount: left > 0 ? left : 0 }); return; }
+      addSplit({});
+    };
+    box.addEventListener('input', rest);
+    box.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { b.parentNode.remove(); rest(); } });
+    $('[data-x]').onclick = () => App.closeModal();
+    $('[data-save]').onclick = async e => {
+      const btn = e.currentTarget, rows = [...box.children];
+      if (rows.length && rest() < 0) return App.toast('جمعِ بخش‌ها از مبلغِ تراکنش بیشتر است', 'warn');
+      if (rows.some(r => !amount(r))) return App.toast('مبلغِ همه‌ی بخش‌ها را بنویس', 'warn');
+      btn.disabled = true;
+      try {
+        const body = { note: $('[data-n]').value.trim() };
+        if (!rows.length) { body.project = $('[data-p]').value || null; body.categories = cats; }
+        const res = await App.fetchJSON('/finance/api/tx/' + t.id + '/', { method: 'PATCH', body });
+        if (rows.length || had) {
+          await App.fetchJSON('/finance/api/tx/' + t.id + '/split/', { method: 'POST', body: { splits: rows.map(r => ({
+            amount: amount(r), project: r.querySelector('[data-sp]').value || null, category: r.querySelector('[data-sc]').value || null, note: r.querySelector('[data-sn]').value })) } });
+        }
+        App.closeModal();
+        App.toast(res.warning && !rows.length ? res.warning : 'ذخیره شد', res.warning && !rows.length ? 'warn' : 'ok');
+        setTimeout(refresh, 60);   // بعد از history.back()ِ بستنِ مودال
+      } catch (_) { btn.disabled = false; }
+    };
+  }
+
+  // ── رویدادها ──
+  document.addEventListener('click', async e => {
+    const T = s => e.target.closest(s); let b;
+    if ((b = T('[data-tx-edit]'))) { e.preventDefault(); e.stopPropagation(); return editTx(b.dataset.txEdit).catch(() => {}); }
+    if ((b = T('[data-fx-state]'))) return setState(b.closest('[data-fin-live]'), b.dataset.fxState);
+    if ((b = T('[data-pay-add]'))) {
+      const list = b.closest('form').querySelector('[data-pay-items]'), d = list.lastElementChild.cloneNode(true);
+      d.querySelectorAll('input').forEach(i => { i.value = ''; }); list.append(d); d.querySelector('input').focus(); return;
+    }
+    if ((b = T('[data-pay-del]'))) {
+      const f = b.closest('form'), it = b.closest('.fx-item');
+      if (f.querySelectorAll('.fx-item').length > 1) it.remove(); else it.querySelectorAll('input').forEach(i => { i.value = ''; });
+      return paySum(f);
+    }
+    if ((b = T('[data-pay-remove]'))) {
+      if (await App.confirm('حقوقِ این ماه حذف شود؟')) { await App.fetchJSON('/finance/api/payroll/' + b.dataset.payRemove + '/', { method: 'DELETE' }); refresh(); }
+      return;
+    }
+    if ((b = T('[data-copy-month]'))) {
+      if (!await App.confirm(b.dataset.msg, { okText: 'ثبت کن' })) return;
+      const r = await App.fetchJSON('/finance/api/payroll/copy-month/', { method: 'POST', body: { m: b.dataset.copyMonth, colleagues: b.dataset.ids.split(',') } });
+      App.toast('حقوقِ ' + r.made + ' نفر ثبت شد', 'ok'); return refresh();
+    }
+    if ((b = T('.fx-row')) && !T('a,input,select') && (T('[data-exp-btn]') || !T('button')) && !e.ctrlKey && !e.metaKey) expand(b);
+  });
+  document.addEventListener('input', e => {
+    if (e.target.matches('[data-fx-search]')) filter(e.target.closest('[data-fin-live]'));
+    const f = e.target.closest('[data-pay-form]'); if (f) paySum(f);
+  });
+  document.addEventListener('change', e => { if (e.target.matches('[data-go-month]')) location.href = e.target.value; });
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-pay-form]'); if (!f) return;
+    e.preventDefault();
+    const rows = [...f.querySelectorAll('.fx-item')].map(r => ({ title: r.querySelector('[data-t]').value.trim(), amount: num(r.querySelector('[data-a]').value) }));
+    const items = rows.filter(x => x.title || x.amount);
+    if (!items.length || items.some(x => !x.title || !x.amount)) return App.toast('عنوان و مبلغِ هر ردیف را بنویس', 'warn');
+    const btn = f.querySelector('[type=submit]'); btn.disabled = true;
+    try {
+      await App.fetchJSON('/finance/api/payroll/', { method: 'POST', body: { colleague: f.dataset.colleague, year: f.dataset.year, month: f.dataset.month, items } });
+      App.toast('حقوق ذخیره شد', 'ok'); await refresh();
+    } catch (_) { btn.disabled = false; }
+  });
+  ready(document);
+})();

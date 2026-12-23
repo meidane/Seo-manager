@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load seo_extras %}
+{% block title %}حقوقِ {{ c.full_name }}{% endblock %}
+{% block content %}
+  <div class="page-h"><h1>حقوقِ {{ c.full_name }}</h1>
+    <div class="fx-month"><a class="btn btn-sm" href="?m={{ nav.prev.key }}">‹ {{ nav.prev.name }}</a><b>{{ nav.cur.label }}</b><a class="btn btn-sm" href="?m={{ nav.next.key }}">{{ nav.next.name }} ›</a></div>
+    <div class="side-c"><a href="{% url 'finance:payroll' %}?m={{ nav.cur.key }}" class="btn">حقوقِ همه</a></div></div>
+  {% include "finance/_nav.html" %}
+  <div id="fx-live" data-fin-live>
+    <div class="fx-sum three">
+      <div class="glass"><span>کلِ حقوق</span><b>{{ acc.owed|money }}</b></div>
+      <div class="glass"><span>کلِ پرداخت</span><b class="dep">{{ acc.paid|money }}</b></div>
+      <div class="glass"><span>{% if acc.advance %}بیشتر از حقوق پرداخت شده{% else %}مانده{% endif %}</span><b class="{% if acc.open %}wd{% elif acc.advance %}fx-amber{% endif %}">{% if acc.advance %}{{ acc.advance|money }}{% else %}{{ acc.open|money }}{% endif %}</b></div>
+    </div>
+    <section class="card glass">{% include "finance/_payroll_person.html" %}</section>
+  </div>
+{% endblock %}

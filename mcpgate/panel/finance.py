@@ -11,6 +11,7 @@ from itertools import combinations
 
 from django.db.models import Q, Sum
 
+from finance.accounts import invoice_rows as _invoice_rows
 from mcpgate import journal
 from mcpgate.panel.ctx import Resolver, ToolError, jd, pdate, table
 
@@ -354,29 +355,6 @@ def finance_stats(gate, a):
 
 
 # ───────────── فاکتورها و طلب‌ها ─────────────
-def _invoice_rows(project_ids=None, start=None, end=None):
-    """فاکتورها با جمعِ کل و ماندهٔ باز (FIFO: دریافتی‌های پروژه از قدیمی‌ترین فاکتور کم می‌شود)."""
-    from finance.alloc import by_project
-    from finance.models import Invoice, Transaction
-    iq = Invoice.objects.select_related('project').prefetch_related('lines__category').order_by('issue_date', 'id')
-    if project_ids:
-        iq = iq.filter(project_id__in=project_ids)
-    invs = list(iq)
-    pids = {i.project_id for i in invs if i.project_id}
-    tx = Transaction.objects.filter(Q(project_id__in=pids) | Q(splits__project_id__in=pids)).distinct()
-    received = {p: v[0] for p, v in by_project(tx).items() if p in pids}
-    left = dict(received)
-    out = []
-    for i in invs:
-        total = int(i.grand_total)
-        pay = min(total, max(0, left.get(i.project_id, 0)))
-        left[i.project_id] = left.get(i.project_id, 0) - pay
-        if (start and i.issue_date < start) or (end and i.issue_date > end):
-            continue
-        out.append({'inv': i, 'total': total, 'open': total - pay})
-    return out, received
-
-
 def invoices_query(gate, a):
     """فهرستِ فاکتورها + ریزِ ردیف‌ها (بابت:مبلغ) + ماندهٔ باز (FIFO روی دریافتی‌های پروژه)."""
     R = Resolver()
@@ -493,3 +471,115 @@ def tx_match(gate, a):
             'suggest_splits': best,
             'next': 'اگر درست است: tx_suggest(items=[{id, splits: suggest_splits, why}]).' if best else
                     'ترکیبِ دقیقی پیدا نشد — invoices را ببین یا از کاربر بپرس.'}
+
+
+# ───────────── حساب‌ها (فقط خواندنی؛ همان محاسبهٔ صفحه‌های حقوق / حساب پروژه‌ها / مغایرت‌ها) ─────────────
+def _month_arg(v):
+    """«1405-08» / «1405/08» → (1405, 8)."""
+    if not v:
+        return None
+    from core.jalali import to_en_digits
+    m = re.fullmatch(r'(1[34]\d\d)[-/](\d{1,2})', to_en_digits(str(v)).strip())
+    if not m or not 1 <= int(m[2]) <= 12:
+        raise ToolError('ماه را مثل 1405-08 بده')
+    return int(m[1]), int(m[2])
+
+
+def _mk(key):
+    return f'{key[0]}-{key[1]:02d}'
+
+
+def salaries(gate, a):
+    """ماندهٔ حقوق: بدونِ colleague → یک ردیف برای هر نفر؛ با colleague → ماه‌به‌ماه + پرداخت‌ها."""
+    from colleagues.models import Colleague
+    from finance.accounts import salary_accounts, salary_month
+    R = Resolver()
+    key = _month_arg(a.get('month'))
+    if a.get('colleague'):
+        cid = R.get('colleague', a['colleague'])
+        acc = salary_accounts([cid]).get(cid)
+        if not acc:
+            return {'colleague': R.name('colleague', cid), 'note': 'حقوق یا پرداختی ثبت نشده'}
+        pays = acc['payments'][-(a.get('limit') or 30):]
+        return {
+            'colleague': R.name('colleague', cid), 'owed': acc['owed'], 'paid': acc['paid'], 'open': acc['open'],
+            'advance': acc['advance'],
+            'months': table(['month', 'owed', 'paid', 'open', 'items'],
+                            [[_mk(m['key']), m['owed'], m['paid'], m['open'],
+                              [[it['title'], int(it['amount'])] for it in (m['items'] or [])]] for m in acc['months']]),
+            'payments': table(['tx', 'date', 'amount', 'split', 'bank', 'desc'],
+                              [[p['tx'], jd(p['date']), p['amount'], p['split'] or None, p['bank'], (p['desc'] or '')[:60]]
+                               for p in reversed(pays)], total=len(acc['payments'])),
+            'note': 'پرداخت‌ها از قدیمی‌ترین ماه کم می‌شوند (نه بر اساسِ تاریخِ واریز). advance = بیشتر از حقوق‌های ثبت‌شده.'}
+    accs = salary_accounts()
+    people = {c.id: c for c in Colleague.objects.filter(pk__in=accs)}
+    rows = []
+    for cid, acc in accs.items():
+        c = people.get(cid)
+        if not c or (not c.is_active and not acc['open'] and not acc['advance'] and not a.get('all')):
+            continue
+        last = _mk(acc['months'][-1]['key']) if acc['months'] else None
+        row = [c.full_name, acc['owed'], acc['paid'], acc['open'], acc['advance'], last]
+        if key:
+            sm = salary_month(acc, key)
+            m = sm['row']
+            row += [m['owed'] if m else None, m['paid'] if m else None, sm['open_to']]
+        rows.append(row)
+    rows.sort(key=lambda r: -r[3])
+    cols = ['colleague', 'owed', 'paid', 'open', 'advance', 'last_payroll'] + (['month_owed', 'month_paid', 'open_until_month'] if key else [])
+    return table(cols, rows, sum_open=sum(r[3] for r in rows), sum_advance=sum(r[4] for r in rows),
+                 note='open = بدهیِ ما به او؛ advance = بیشتر از کلِ حقوق‌های ثبت‌شده پرداخت شده (پیش‌پرداخت، یا حقوقِ ماهِ بعد ثبت نشده).')
+
+
+def project_account(gate, a):
+    """حسابِ پروژه‌ها: بدونِ project → جدولِ همه؛ با project → فاکتورها + گردشِ حساب."""
+    from finance.accounts import project_accounts
+    R = Resolver()
+    start, end = pdate(a.get('from')), pdate(a.get('to'))
+    if a.get('project'):
+        from finance.ledger_data import project_ledger
+        pid = R.get('project', a['project'])
+        x = project_accounts([pid]).get(pid)
+        if not x:
+            return {'project': R.name('project', pid), 'note': 'فاکتور یا تراکنشی ندارد'}
+        invs, _ = _invoice_rows([pid])
+        led = project_ledger(pid)['rows']
+        lim = min(int(a.get('limit') or 40), 200)
+        return {
+            'project': R.name('project', pid), 'invoiced': x['inv_all'], 'received': x['rec_all'], 'due': x['due'],
+            'advance': x['advance'], 'spent': x['spent'], 'profit': x['profit'], 'balance': x['balance'],
+            'invoices': table(['number', 'date', 'total', 'open'],
+                              [[r['inv'].number, jd(r['inv'].issue_date), r['total'], r['open']] for r in invs]),
+            'ledger': table(['kind', 'id', 'date', 'title', 'in', 'out', 'balance'],
+                            [[r['kind'], r['ref_id'], jd(r['date']), (r['title'] or '')[:60], int(r['deposit']) or None,
+                              int(r['withdrawal']) or None, int(r['balance'])] for r in led[:lim]], total=len(led)),
+            'note': 'due = طلبِ ما؛ advance = بیشتر از فاکتور گرفته‌ایم؛ balance = دریافتی − فاکتور − هزینه.'}
+    accs = project_accounts(None, start, end)
+    rows = [[R.name('project', p) or '—', x['invoiced'], x['received'], x['spent'], x['profit'], x['due'], x['advance'],
+             x['open_n'] or None, jd(x['oldest']), jd(x['last_invoice'])]
+            for p, x in accs.items() if a.get('all') or x['invoiced'] or x['received'] or x['spent'] or x['due'] or x['advance']]
+    rows.sort(key=lambda r: (-r[5], -r[1]))
+    return table(['project', 'invoiced', 'received', 'spent', 'profit', 'due', 'advance', 'open_invoices', 'oldest_open', 'last_invoice'],
+                 rows, sum_due=sum(r[5] for r in rows), sum_advance=sum(r[6] for r in rows),
+                 note='invoiced/received/spent/profit در بازه؛ due و advance همیشه کل.')
+
+
+def finance_check(gate, a):
+    """مغایرت‌ها با متنِ آمادهٔ توضیح (همان صفحهٔ «مغایرت‌ها»)."""
+    from finance.checks import run_checks
+    lim = min(int(a.get('limit') or 25), 100)
+    groups = [g for g in run_checks() if not a.get('kind') or g['key'] == a['kind']]
+    return {'total': sum(len(g['rows']) for g in groups),
+            'groups': [{'kind': g['key'], 'title': g['title'], 'hint': g['hint'], 'level': g['level'],
+                        **table(['text', 'detail', 'amount', 'tx'],
+                                [[r['text'], r.get('sub') or None, r.get('amount'), r.get('tx')] for r in g['rows'][:lim]],
+                                total=len(g['rows']))} for g in groups]}
+
+
+def finance_months(gate, a):
+    """خلاصهٔ ماه‌به‌ماه: فاکتور، دریافتی از پروژه‌ها، حقوق، کلِ واریز/برداشت."""
+    from finance.accounts import months_summary
+    ms = months_summary(limit=min(int(a.get('months') or 12), 36))
+    return table(['month', 'invoiced', 'received', 'salary', 'in', 'out', 'net'],
+                 [[_mk((m['year'], m['month'])), m['invoiced'], m['received'], m['salary'], m['in'], m['out'], m['net']] for m in ms],
+                 note='in/out شاملِ جابه‌جاییِ بینِ حساب‌های خودی هم هست.')
