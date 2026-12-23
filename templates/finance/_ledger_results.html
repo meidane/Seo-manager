@@ -31,11 +31,11 @@ include می‌شود هم به‌تنهایی با `?partial=1` (فیلتر/ت�
       </tr></thead>
       <tbody>
         {% for r in rows %}
-          <tr{% if r.lines %} class="lg-inv-row" data-inv="{{ r.ref_id }}" style="cursor:pointer" title="کلیک برای دیدنِ ریزِ فاکتور"{% endif %}>
+          <tr data-open-row>
             <td class="num-c">{{ forloop.counter|fa_digits }}</td>
             <td class="num-c">{{ r.date_fa }}</td>
             <td style="text-align:right">
-              {% if r.kind == 'invoice' %}<span class="tag t-warn" style="margin-inline-end:4px">فاکتور</span>{% elif r.kind == 'payroll' %}<span class="tag t-ok" style="margin-inline-end:4px">حقوق</span>{% elif r.split %}<span class="tag t-mute" style="margin-inline-end:4px">تفکیک</span>{% endif %}{% if r.lines %}<span class="lg-caret">▸</span> {% endif %}{{ r.title }}{% if r.info %} <span class="fx-note">({{ r.info|money }} به حسابِ خودش واریز شده؛ در مانده حساب نمی‌شود)</span>{% endif %}
+              {% if r.kind == 'invoice' %}<span class="tag t-warn" style="margin-inline-end:4px">فاکتور</span>{% elif r.kind == 'payroll' %}<span class="tag t-ok" style="margin-inline-end:4px">حقوق</span>{% elif r.split %}<span class="tag t-mute" style="margin-inline-end:4px">تفکیک</span>{% endif %}{% if r.lines %}<button type="button" class="lg-caret" data-inv="{{ r.ref_id }}" aria-expanded="false" title="ریزِ فاکتور" aria-label="ریزِ فاکتور">▸</button> {% endif %}{{ r.title }}{% if r.info %} <span class="fx-note">({{ r.info|money }} به حسابِ خودش واریز شده؛ در مانده حساب نمی‌شود)</span>{% endif %}
             </td>
             <td>{% if r.cat %}<span style="color:var(--text-dim);font-size:12px">{{ r.cat }}</span>{% else %}—{% endif %}</td>
             <td>{% if r.bank %}<span class="tag t-mute" style="white-space:nowrap">{{ r.bank }}</span>{% else %}—{% endif %}</td>

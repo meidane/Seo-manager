@@ -1,9 +1,9 @@
 {% comment %}
 ویجتِ «گزارشِ مالیِ پروژه» (گردشِ حساب) — مشترکِ صفحه‌ی فاکتور و صفحه‌ی گزارش.
-نیاز: متغیرِ `pledger_project_id`. اسکریپتِ `finance_ledger.js` باید یک‌بار در صفحه لود شود.
+نیاز: متغیرِ `pledger_project_id` (اختیاری: `pledger_self` = فاکتورِ همین صفحه؛ بقیه در تبِ جدید باز می‌شوند). اسکریپتِ `finance_ledger.js` باید یک‌بار در صفحه لود شود.
 ظاهر دقیقاً مثلِ تبِ گزارشِ حسابداری؛ ماندهٔ نمایش‌داده‌شده = **مانده‌ی کلیِ پروژه** (نه بازه‌ای).
 {% endcomment %}
-<div class="pledger" data-project="{{ pledger_project_id }}"{% if pledger_lazy %} data-lazy="1"{% endif %}>
+<div class="pledger" data-project="{{ pledger_project_id }}"{% if pledger_self %} data-self="{{ pledger_self }}"{% endif %}{% if pledger_lazy %} data-lazy="1"{% endif %}>
   <div class="pl-ctl">
     <span class="tag pl-globalbal t-mute">مانده‌ی کل: —</span>
     <span style="flex:1"></span>

@@ -432,6 +432,7 @@ tbody tr:last-child td{border-bottom:0}
   cursor:pointer;
   font-size: 35px;
   line-height: 0;
+  width:34px;height:34px;padding:0;margin-block:-9px;   /* line-height صفر، جای کلیک را صفر می‌کرد */
   transition:var(--ease)
   }
 .modal-h .x:hover{color:var(--text)}
@@ -2871,7 +2872,14 @@ td.tx-desc .tx-split-btn{position:absolute;inset-inline-end:4px;top:50%;transfor
 .fx-row:hover td,.fx-row.open td{background:var(--glass-hover)}
 .fx-row a:hover{color:var(--primary-400)}
 .fx-table td.x{text-align:end}
-.fx-table .fx-exp>td{padding:0;background:var(--row-alt)}
+.fx-table .fx-exp,.fx-table .fx-exp:hover{background:none}
+.fx-table .fx-exp>td,.fx-table .fx-exp:hover>td{padding:0;background:var(--card-solid)}
+.fx-exp .fx-table tr:not([data-open-row]):hover{background:none}
+/* ردیفِ بازشونده: کلِ ردیف = آیکنِ .row-act */
+tr[data-open-row]{cursor:pointer}
+.row-act{display:inline-grid;place-items:center;min-width:28px;min-height:28px;font-size:13px}
+tr[data-open-row]:hover .row-act{color:var(--primary-400);border-color:var(--primary-ring)}
+.lg-caret{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:4px 7px;margin:-4px 0}
 .fx-empty{padding:18px;text-align:center;color:var(--text-faint)}
 .fx-detail{padding:14px}
 .fx-detail h4{font-size:13.5px;margin:0 0 8px}

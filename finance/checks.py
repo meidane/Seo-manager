@@ -137,7 +137,9 @@ def run_checks():
     # ۵) پروژه‌ها
     from projects.models import Project
     names = dict(Project.objects.values_list('id', 'name'))
-    rows = [_row(f'«{names.get(p, "—")}» بیشتر از فاکتورهایش پرداخت کرده', 'احتمالاً فاکتوری ثبت نشده یا واریز مالِ پروژه‌ی دیگری است.',
+    rows = [_row(f'«{names.get(p, "—")}» بیشتر از فاکتورهایش پرداخت کرده',
+                 'احتمالاً فاکتوری ثبت نشده یا واریز مالِ پروژه‌ی دیگری است.'
+                 + (f' {int(a["spent"]):,} هم برداشت دارد؛ اگر برگشتِ پول به مشتری بوده، این مبلغ کمتر است.' if a['spent'] else ''),
                  a['advance'], url=reverse('finance:project_account', args=[p]), label='حسابِ پروژه')
             for p, a in project_accounts().items() if a['advance'] and p in names]
     rows.sort(key=lambda r: -r['amount'])

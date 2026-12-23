@@ -167,6 +167,7 @@
 
 {% block scripts %}
 <script src="{% static 'js/finance_ledger.js' %}?v={% asset_v %}"></script>
+{% if 'manage_finance' in org_perms %}<script defer src="{% static 'js/finance_quick.js' %}?v={% asset_v %}"></script>{% endif %}
 <script>
 const RID = {{ report.pk }};
 const CLIENT_FIELDS = [{% for k,l in client_fields %}["{{ k }}","{{ l|escapejs }}"]{% if not forloop.last %},{% endif %}{% endfor %}];

@@ -73,10 +73,9 @@
 
   // بازکردن/بستنِ ریزِ فاکتور — delegated روی #lg-panelِ ثابت (مقاوم به swapِ نتیجه)
   panel.addEventListener('click', e=>{
-    const row=e.target.closest('.lg-inv-row'); if(!row || e.target.closest('a')) return;
-    const id=row.dataset.inv, caret=row.querySelector('.lg-caret');
-    const open=row.classList.toggle('open');
-    if(caret) caret.textContent = open ? '▾' : '▸';
+    const caret=e.target.closest('.lg-caret'); if(!caret) return;
+    const id=caret.dataset.inv, open=caret.getAttribute('aria-expanded')!=='true';
+    caret.setAttribute('aria-expanded', open); caret.textContent = open ? '▾' : '▸';
     document.querySelectorAll('.lg-inv-line-'+id).forEach(li=>{ li.hidden = !open; });
   });
 

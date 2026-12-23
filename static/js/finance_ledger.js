@@ -12,13 +12,25 @@
     });
   };
 
-  function rowHtml(r, i) {
+  // آیکنِ بازکردن: فاکتور = صفحهٔ خودش، تراکنش = پنجرهٔ ویرایش (finance_quick.js، فقط با دسترسیِ حسابداری)
+  function actHtml(r, o) {
+    if (r.kind === 'invoice') {
+      if (String(r.ref_id) === o.self) return '<span class="tag t-mute">همین</span>';
+      return '<a class="mini row-act" href="/finance/invoices/' + r.ref_id + '/"' + (o.self ? ' target="_blank" rel="noopener"' : '') +
+        ' title="بازکردنِ فاکتور" aria-label="بازکردنِ فاکتور">' + App.icon('invoice') + '</a>';
+    }
+    return o.edit ? '<a class="mini row-act" data-tx-edit="' + r.ref_id + '" href="/finance/transactions/?ids=' + r.ref_id +
+      '" title="دیدن و ویرایشِ تراکنش" aria-label="دیدن و ویرایشِ تراکنش">' + App.icon('pen') + '</a>' : '';
+  }
+
+  function rowHtml(r, i, o) {
+    var act = actHtml(r, o);
     var tag = '';
     if (r.kind === 'invoice') tag = '<span class="tag t-warn" style="margin-inline-end:4px">فاکتور</span>';
     else if (r.split) tag = '<span class="tag t-mute" style="margin-inline-end:4px">تفکیک</span>';
-    var caret = (r.lines && r.lines.length) ? '<span class="lg-caret">▸</span> ' : '';
+    var caret = (r.lines && r.lines.length) ? '<button type="button" class="lg-caret" data-inv="' + r.ref_id + '" aria-expanded="false" title="ریزِ فاکتور" aria-label="ریزِ فاکتور">▸</button> ' : '';
     var bal = '<td class="num-c" style="font-weight:700;' + (r.balance < 0 ? 'color:var(--danger)' : '') + '">' + money(r.balance) + '</td>';
-    var main = '<tr' + (r.lines && r.lines.length ? ' class="lg-inv-row" data-inv="' + r.ref_id + '" style="cursor:pointer" title="کلیک برای دیدنِ ریزِ فاکتور"' : '') + '>' +
+    var main = '<tr' + (act.indexOf('row-act') > 0 ? ' data-open-row' : '') + '>' +
       '<td class="num-c">' + money(i + 1) + '</td>' +
       '<td class="num-c">' + esc(r.date) + '</td>' +
       '<td style="text-align:right">' + tag + caret + esc(r.title) + '</td>' +
@@ -26,14 +38,14 @@
       '<td>' + (r.bank ? '<span class="tag t-mute" style="white-space:nowrap">' + esc(r.bank) + '</span>' : '—') + '</td>' +
       '<td class="num ' + (r.deposit ? 'dep' : '') + '">' + (r.deposit ? money(r.deposit) : '—') + '</td>' +
       '<td class="num ' + (r.withdrawal ? 'wd' : '') + '">' + (r.withdrawal ? money(r.withdrawal) : '—') + '</td>' +
-      bal + '</tr>';
+      bal + '<td>' + act + '</td></tr>';
     if (r.lines && r.lines.length) {
       main += r.lines.map(function (li) {
         return '<tr class="split-child lg-inv-line lg-inv-line-' + r.ref_id + '" hidden>' +
           '<td></td><td></td>' +
           '<td style="text-align:right;color:var(--text-dim)"><span class="split-mark">└</span> ' + esc(li.desc || '—') + ' <span style="opacity:.7">× ' + money(li.qty) + '</span></td>' +
           '<td style="color:var(--text-dim);font-size:12px">' + esc(li.cat) + '</td><td></td><td></td>' +
-          '<td class="num wd" style="opacity:.75">' + money(li.total) + '</td><td></td></tr>';
+          '<td class="num wd" style="opacity:.75">' + money(li.total) + '</td><td></td><td></td></tr>';
       }).join('');
     }
     return main;
@@ -52,27 +64,25 @@
       body.innerHTML = '<div class="empty" style="padding:22px 16px"><div class="ico">▪</div><h4>در این بازه گردشی نیست</h4></div>';
       return;
     }
-    var rows = d.rows.map(rowHtml).join('');
+    var rows = d.rows.map(function (r, i) { return rowHtml(r, i, { edit: d.can_edit, self: box.dataset.self || '' }); }).join('');
     body.innerHTML =
       '<div class="sheet-wrap"><table class="sheet ledger"><thead><tr>' +
       '<th style="width:38px"></th><th style="width:104px">تاریخ</th><th>شرح</th>' +
       '<th style="width:130px">بابت</th><th style="width:110px">بانک</th>' +
-      '<th style="width:120px">واریز</th><th style="width:120px">برداشت</th><th style="width:130px">مانده</th>' +
+      '<th style="width:120px">واریز</th><th style="width:120px">برداشت</th><th style="width:130px">مانده</th><th style="width:56px"></th>' +
       '</tr></thead><tbody>' + rows + '</tbody>' +
       '<tfoot><tr style="border-top:2px solid var(--stroke);font-weight:700">' +
       '<td></td><td></td><td style="text-align:right">جمع (بازهٔ نمایش)</td><td></td><td></td>' +
       '<td class="num dep">' + money(d.total_deposit) + '</td>' +
       '<td class="num wd">' + money(d.total_withdrawal) + '</td>' +
-      '<td class="num-c" style="' + (d.project_balance < 0 ? 'color:var(--danger)' : 'color:var(--info)') + '">' + money(d.project_balance) + '</td>' +
+      '<td class="num-c" style="' + (d.project_balance < 0 ? 'color:var(--danger)' : 'color:var(--info)') + '">' + money(d.project_balance) + '</td><td></td>' +
       '</tr></tfoot></table></div>';
     // بازکردنِ ریزِ فاکتور (مثلِ ledger.html)
-    body.querySelectorAll('.lg-inv-row').forEach(function (tr) {
-      tr.addEventListener('click', function () {
-        var id = tr.dataset.inv, open = tr.querySelector('.lg-caret');
-        var lines = body.querySelectorAll('.lg-inv-line-' + id);
-        var willOpen = lines.length && lines[0].hidden;
-        lines.forEach(function (li) { li.hidden = !willOpen; });
-        if (open) open.textContent = willOpen ? '▾' : '▸';
+    body.querySelectorAll('.lg-caret').forEach(function (c) {
+      c.addEventListener('click', function () {
+        var open = c.getAttribute('aria-expanded') !== 'true';
+        body.querySelectorAll('.lg-inv-line-' + c.dataset.inv).forEach(function (li) { li.hidden = !open; });
+        c.setAttribute('aria-expanded', open); c.textContent = open ? '▾' : '▸';
       });
     });
   }
@@ -80,6 +90,7 @@
   function load(box, showAll) {
     var pid = box.dataset.project;
     if (!pid) return;
+    box.plAll = showAll;
     var from = (box.querySelector('.pl-from') || {}).value || '';
     var to = (box.querySelector('.pl-to') || {}).value || '';
     var qs = 'project=' + encodeURIComponent(pid);
@@ -109,6 +120,7 @@
   window.ProjectLedger = {
     init: init,
     load: load,
+    reload: function (box) { load(box, box.plAll); },   // بعد از ویرایشِ تراکنش از روی ردیف
     initAll: function (root) {
       (root || document).querySelectorAll('.pledger').forEach(function (box) {
         if (box.dataset.lazy) return;

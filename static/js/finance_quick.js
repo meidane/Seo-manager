@@ -11,7 +11,9 @@
   const fmt = n => Math.round(n).toLocaleString('en-US');
 
   // ── تازه‌سازیِ درجا ──
-  async function refresh() {
+  async function refresh(from) {
+    // ویرایش از داخلِ «گزارشِ مالیِ پروژه»: فقط همان ویجت (فرمِ فاکتورِ ذخیره‌نشده دست نخورد)
+    if (from && from.isConnected && window.ProjectLedger) return window.ProjectLedger.reload(from);
     const live = document.querySelector('[data-fin-live]');
     if (!live) {
       if (document.querySelector('[data-range-scope]') && App.rangeReload) return App.rangeReload(location.href);
@@ -69,7 +71,7 @@
   }
 
   // ── پنجرهٔ ویرایشِ تراکنش ──
-  async function editTx(id) {
+  async function editTx(id, from) {
     const t = await App.fetchJSON('/finance/api/tx/' + id + '/info/');
     const options = (list, sel, empty) => '<option value="">' + empty + '</option>' +
       list.map(o => '<option value="' + o.id + '"' + (o.id === sel ? ' selected' : '') + '>' + esc(o.name) + '</option>').join('');
@@ -133,7 +135,7 @@
         }
         App.closeModal();
         App.toast(res.warning && !rows.length ? res.warning : 'ذخیره شد', res.warning && !rows.length ? 'warn' : 'ok');
-        setTimeout(refresh, 60);   // بعد از history.back()ِ بستنِ مودال
+        setTimeout(() => refresh(from), 60);   // بعد از history.back()ِ بستنِ مودال
       } catch (_) { btn.disabled = false; }
     };
   }
@@ -141,7 +143,10 @@
   // ── رویدادها ──
   document.addEventListener('click', async e => {
     const T = s => e.target.closest(s); let b;
-    if ((b = T('[data-tx-edit]'))) { e.preventDefault(); e.stopPropagation(); return editTx(b.dataset.txEdit).catch(() => {}); }
+    if ((b = T('[data-tx-edit]'))) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;   // لینکِ واقعی → تبِ جدید
+      e.preventDefault(); e.stopPropagation(); return editTx(b.dataset.txEdit, b.closest('.pledger')).catch(() => {});
+    }
     if ((b = T('[data-fx-state]'))) return setState(b.closest('[data-fin-live]'), b.dataset.fxState);
     if ((b = T('[data-pay-add]'))) {
       const list = b.closest('form').querySelector('[data-pay-items]'), d = list.lastElementChild.cloneNode(true);

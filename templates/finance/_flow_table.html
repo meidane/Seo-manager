@@ -4,7 +4,7 @@
   <thead><tr><th>تاریخ</th><th>شرح</th><th>{{ in_label }}</th><th>{{ out_label }}</th><th>مانده</th><th></th></tr></thead>
   <tbody>
   {% for r in ledger.rows %}
-    <tr>
+    <tr data-open-row>
       <td class="n">{{ r.date_fa }}</td>
       <td class="d"><span title="{{ r.title }}">{{ r.title }}</span>{% if r.split %} <span class="tag t-mute">بخشی از یک تراکنش</span>{% endif %}{% if r.bank %} <small>{{ r.bank }}</small>{% endif %}{% if r.info %} <small>{{ r.info|money }} به حسابِ خودش واریز شده؛ در مانده حساب نمی‌شود</small>{% endif %}</td>
       <td class="n dep">{% if r.deposit %}{{ r.deposit|money }}{% endif %}</td>

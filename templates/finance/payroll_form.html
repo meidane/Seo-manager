@@ -58,7 +58,7 @@
 
   {# ── گزارشِ حسابِ حقوقِ همکار (گردشِ حساب بابتِ حقوق) — مثلِ گزارشِ مالیِ پروژه زیرِ فاکتور ── #}
   {% if payroll %}
-  <section class="card glass">
+  <section class="card glass" data-fin-live>
     <div class="card-h"><h3>گزارشِ حسابِ حقوقِ همکار</h3>
       <div class="side-c">
         <span class="tag {% if sal_balance > 0 %}t-warn{% elif sal_balance < 0 %}t-bad{% else %}t-mute{% endif %}" title="مانده‌ی کلِ حساب با همکار (تعهد − پرداخت)">مانده: {{ sal_balance|money }}</span>
@@ -75,10 +75,11 @@
           <th style="width:130px">تعهد (واریز)</th>
           <th style="width:130px">پرداخت (برداشت)</th>
           <th style="width:140px">مانده</th>
+          <th style="width:64px"></th>
         </tr></thead>
         <tbody>
           {% for r in sal_ledger.rows %}
-            <tr>
+            <tr{% if r.kind != 'payroll' or r.ref_id != payroll.pk %} data-open-row{% endif %}>
               <td class="num-c">{{ forloop.counter|fa_digits }}</td>
               <td class="num-c">{{ r.date_fa }}</td>
               <td style="text-align:right">{% if r.kind == 'payroll' %}<span class="tag t-ok" style="margin-inline-end:4px">حقوق</span>{% elif r.split %}<span class="tag t-mute" style="margin-inline-end:4px">تفکیک</span>{% endif %}{{ r.title }}</td>
@@ -86,6 +87,7 @@
               <td class="num {% if r.deposit %}dep{% endif %}">{% if r.deposit %}{{ r.deposit|money }}{% else %}—{% endif %}</td>
               <td class="num {% if r.withdrawal %}wd{% endif %}">{% if r.withdrawal %}{{ r.withdrawal|money }}{% else %}—{% endif %}</td>
               <td class="num-c" style="font-weight:700;{% if r.balance < 0 %}color:var(--danger){% endif %}">{{ r.balance|money }}</td>
+              <td>{% include "finance/_row_action.html" with row_blank=1 row_self=payroll.pk %}</td>
             </tr>
             {% for ch in r.children %}
             <tr class="split-child">
@@ -93,11 +95,11 @@
               <td style="text-align:right;color:var(--text-dim)"><span class="split-mark">└</span> {{ ch.title }}</td>
               <td></td>
               <td class="num dep" style="opacity:.75">{{ ch.amount|money }}</td>
-              <td></td><td></td>
+              <td></td><td></td><td></td>
             </tr>
             {% endfor %}
           {% empty %}
-            <tr><td colspan="7" class="zero" style="text-align:center;padding:22px">هنوز گردشی برای حسابِ حقوقِ این همکار ثبت نشده.</td></tr>
+            <tr><td colspan="8" class="zero" style="text-align:center;padding:22px">هنوز گردشی برای حسابِ حقوقِ این همکار ثبت نشده.</td></tr>
           {% endfor %}
         </tbody>
       </table>

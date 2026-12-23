@@ -5,7 +5,7 @@ set -euo pipefail
 
 # برنچِ فعالِ توسعه/استقرار (کارها روی همین برنچ‌اند، نه main). قابلِ override:
 #   ./deploy.sh <branch>
-BRANCH="${1:-claude/invoices-reports-section-2lydte}"
+BRANCH="${1:-claude/base-resources-nwomol}"   # = برنچِ پیش‌فرضِ گیت‌هاب
 SERVICE="${SERVICE:-teams}"         # نامِ سرویسِ systemd
 cd "$(dirname "$0")"
 

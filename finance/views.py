@@ -825,7 +825,7 @@ def project_ledger_api(request):
         start, end = last_3_months_range()
     data = project_ledger(project_id, start, end)
     rows = [{
-        'date': r['date_fa'], 'title': r['title'], 'kind': r['kind'],
+        'date': r['date_fa'], 'title': r['title'], 'kind': r['kind'], 'ref_id': r['ref_id'],
         'cat': r.get('cat', ''), 'bank': r.get('bank', ''),
         'deposit': r['deposit'], 'withdrawal': r['withdrawal'], 'balance': r['balance'],
         'split': r.get('split', False), 'lines': r.get('lines'),
@@ -835,6 +835,7 @@ def project_ledger_api(request):
         'from': format_jalali(start) if start else 'ابتدا',
         'to': format_jalali(end) if end else 'اکنون',
         'default_range': default_range, 'show_all': show_all,
+        'can_edit': has_perm(request, 'manage_finance'),   # ویرایشِ تراکنش از روی ردیف
         'rows': rows,
         'total_deposit': data['total_deposit'],
         'total_withdrawal': data['total_withdrawal'],

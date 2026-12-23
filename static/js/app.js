@@ -348,12 +348,12 @@
      ردیفی که با `onclick="location.href='…'"` باز می‌شود (یا `[data-row-link]` که داخلش لینک دارد):
      Ctrl/⌘/کلیکِ وسط → تبِ جدید؛ و با رفتنِ ماوس روی هر خانه، متنش در یک <a> واقعی می‌نشیند تا
      کلیک‌راست → «باز کردن در تبِ جدید» هم کار کند. */
-  const ROW_SEL = '[onclick*="location.href"],[data-row-link],.cat-row,.fx-row,.bank-card';
+  const ROW_SEL = '[onclick*="location.href"],[data-row-link],tr[data-open-row],.cat-row,.fx-row,.bank-card';
   const BUSY = 'a[href],button,input,select,textarea,label,[contenteditable]';
   function rowUrl(row) {
     const m = (row.getAttribute('onclick') || '').match(/location\.href\s*=\s*['"]([^'"]+)['"]/);
     if (m) return m[1];
-    const a = row.querySelector('a[href]');
+    const a = row.querySelector('.row-act') || row.querySelector('a[href]');
     return a ? a.getAttribute('href') : '';
   }
   function rowOf(e) {
@@ -370,6 +370,12 @@
   }
   document.addEventListener('click', newTab, true);
   document.addEventListener('auxclick', newTab, true);
+  // کلِ ردیفِ `tr[data-open-row]` = همان آیکنِ `.row-act`ِ خودش (فاکتور/حقوق/تراکنش)
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest && !e.target.closest(BUSY) && e.target.closest('tr[data-open-row]');
+    const act = row && row.querySelector('.row-act');
+    if (act && !String(getSelection())) act.click();
+  });
   document.addEventListener('mousedown', (e) => { if (e.button === 1 && rowOf(e)) e.preventDefault(); });
   document.addEventListener('pointerover', (e) => {
     const td = e.pointerType !== 'touch' && e.target.closest && e.target.closest('td');
