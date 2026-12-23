@@ -30,7 +30,7 @@
       <div class="side-c"><button class="btn btn-sm" id="pay-add-row">＋ افزودن جزء</button></div>
     </div>
     <div class="sheet-wrap">
-      <table class="sheet" id="pay-lines">
+      <table class="sheet m-form" id="pay-lines">
         <thead><tr>
           <th style="width:38px"></th>
           <th>عنوان</th>
@@ -66,7 +66,7 @@
       </div>
     </div>
     <div class="sheet-wrap">
-      <table class="sheet ledger">
+      <table class="sheet ledger mc">
         <thead><tr>
           <th style="width:38px"></th>
           <th style="width:110px">تاریخ</th>
@@ -80,21 +80,21 @@
         <tbody>
           {% for r in sal_ledger.rows %}
             <tr{% if r.kind != 'payroll' or r.ref_id != payroll.pk %} data-open-row{% endif %}>
-              <td class="num-c">{{ forloop.counter|fa_digits }}</td>
-              <td class="num-c">{{ r.date_fa }}</td>
-              <td style="text-align:right">{% if r.kind == 'payroll' %}<span class="tag t-ok" style="margin-inline-end:4px">حقوق</span>{% elif r.split %}<span class="tag t-mute" style="margin-inline-end:4px">تفکیک</span>{% endif %}{{ r.title }}</td>
-              <td>{% if r.bank %}<span class="tag t-mute" style="white-space:nowrap">{{ r.bank }}</span>{% else %}—{% endif %}</td>
-              <td class="num {% if r.deposit %}dep{% endif %}">{% if r.deposit %}{{ r.deposit|money }}{% else %}—{% endif %}</td>
-              <td class="num {% if r.withdrawal %}wd{% endif %}">{% if r.withdrawal %}{{ r.withdrawal|money }}{% else %}—{% endif %}</td>
-              <td class="num-c" style="font-weight:700;{% if r.balance < 0 %}color:var(--danger){% endif %}">{{ r.balance|money }}</td>
-              <td>{% include "finance/_row_action.html" with row_blank=1 row_self=payroll.pk %}</td>
+              <td class="num-c na">{{ forloop.counter|fa_digits }}</td>
+              <td class="num-c m3">{{ r.date_fa }}</td>
+              <td class="m1" style="text-align:right">{% if r.kind == 'payroll' %}<span class="tag t-ok" style="margin-inline-end:4px">حقوق</span>{% elif r.split %}<span class="tag t-mute" style="margin-inline-end:4px">تفکیک</span>{% endif %}{{ r.title }}</td>
+              <td class="m3{% if not r.bank %} na{% endif %}">{% if r.bank %}<span class="tag t-mute" style="white-space:nowrap">{{ r.bank }}</span>{% else %}—{% endif %}</td>
+              <td class="num {% if r.deposit %}dep m2{% else %}na{% endif %}">{% if r.deposit %}{{ r.deposit|money }}{% else %}—{% endif %}</td>
+              <td class="num {% if r.withdrawal %}wd m2{% else %}na{% endif %}">{% if r.withdrawal %}{{ r.withdrawal|money }}{% else %}—{% endif %}</td>
+              <td class="num-c m4" data-l="مانده" style="font-weight:700;{% if r.balance < 0 %}color:var(--danger){% endif %}">{{ r.balance|money }}</td>
+              <td class="mx">{% include "finance/_row_action.html" with row_blank=1 row_self=payroll.pk %}</td>
             </tr>
             {% for ch in r.children %}
             <tr class="split-child">
               <td></td><td></td>
-              <td style="text-align:right;color:var(--text-dim)"><span class="split-mark">└</span> {{ ch.title }}</td>
+              <td class="m1" style="text-align:right;color:var(--text-dim)"><span class="split-mark">└</span> {{ ch.title }}</td>
               <td></td>
-              <td class="num dep" style="opacity:.75">{{ ch.amount|money }}</td>
+              <td class="num dep m2" style="opacity:.75">{{ ch.amount|money }}</td>
               <td></td><td></td><td></td>
             </tr>
             {% endfor %}

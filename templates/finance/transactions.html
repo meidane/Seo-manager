@@ -12,13 +12,14 @@
   {% include "components/_daterange_bar.html" %}
 
   <div id="tx-panel">
-  <form method="get" class="glass filters" id="tx-filters">
+  <form method="get" class="glass filters m-fold" id="tx-filters">
     <input type="hidden" name="unassigned" id="f-unassigned" value="{{ filters.unassigned }}">
     <div class="search" style="max-width:280px;padding:6px 10px">
       <span>{% icon 'search' %}</span>
       <input type="text" name="q" value="{{ q }}" placeholder="جستجو در شرح سند و توضیحات…" autocomplete="off"
              style="border:0;background:transparent;color:var(--text);flex:1;outline:none;font-family:inherit;font-size:13px">
     </div>
+    <button type="button" class="btn btn-sm m-keep m-only" id="tx-fbtn" aria-expanded="false">فیلترها</button>
     {# بانک — چندانتخابی، اعمالِ فوری #}
     <div class="ms">
       <button type="button" class="btn btn-sm ms-btn" id="bank-toggle">بانک{% if selected_banks %} (<span>{{ selected_banks|length|fa_digits }}</span>){% else %}: همه{% endif %} ▾</button>
@@ -62,7 +63,7 @@
     <button type="submit" class="btn btn-sm">اعمال</button>
 
     {# «فقط بدون پروژه/بابت» — چیپِ toggle (اجاکسی، مقدار در فیلدِ پنهانِ #f-unassigned) #}
-    <a href="#" id="unassigned-chip" class="chip {% if filters.unassigned == '1' %}on{% endif %}">فقط بدون پروژه/بابت{% if filters.unassigned == '1' %} ✕{% endif %}</a>
+    <a href="#" id="unassigned-chip" class="chip m-keep {% if filters.unassigned == '1' %}on{% endif %}">فقط بدون پروژه/بابت{% if filters.unassigned == '1' %} ✕{% endif %}</a>
   </form>
 
   <div id="tx-results">{% include "finance/_tx_results.html" %}</div>
@@ -119,6 +120,7 @@
   async function reloadTx(qs, push){
     if(qs==null) qs=filterQS();
     if(push!==false) history.pushState(null,'', qs ? TX_BASE+'?'+qs : TX_BASE);
+    shownQS=location.search; fold();
     results.classList.add('is-loading');
     const seq=++reqSeq;
     try{
@@ -138,6 +140,32 @@
     if(window.App&&App.syncRangeBar) App.syncRangeBar(results);
     refreshBulk();
   }
+
+  // ══ موبایل: فیلترها پشتِ یک دکمه؛ کارت → پنجرهٔ ویرایش (finance_quick.js) با «ذخیره و بعدی» ══
+  const mob=matchMedia('(max-width:760px)'), fBtn=document.getElementById('tx-fbtn');
+  function fold(){
+    const n=['bank','project','category','flow','amt_min','amt_max'].filter(k=>new FormData(form).getAll(k).some(Boolean)).length;
+    fBtn.textContent=(form.classList.contains('show')?'بستنِ فیلترها':'فیلترها')+(n?` (${n.toLocaleString('en-US')})`:'');
+    fBtn.classList.toggle('on',!!n);
+  }
+  fBtn.onclick=()=>{ fBtn.setAttribute('aria-expanded', form.classList.toggle('show')); fold(); };
+  fold();
+  function openTx(id){
+    const ids=[...results.querySelectorAll('tr[data-id]')].map(r=>+r.dataset.id), next=ids[ids.indexOf(+id)+1];
+    FinQuick.editTx(id, null, { next: next?()=>openTx(next):null, saved:()=>reloadTx(location.search.slice(1),false) }).catch(()=>{});
+  }
+  results.addEventListener('click', e=>{
+    if(!mob.matches) return;
+    const row=e.target.closest('tr[data-id],tr.split-child'); if(!row) return;
+    let main=row; while(main && !main.dataset.id) main=main.previousElementSibling;
+    const b=e.target.closest('[data-m-sug]');
+    if(b){ const s=main.querySelector('.ai-sug'), k=b.dataset.mSug;
+      if(k==='view') return showRefs(s.querySelector('.ai-view'));
+      main.querySelectorAll('[data-m-sug]').forEach(x=>x.disabled=true);
+      return (k==='ok'?acceptSug(s):rejectSug(s)).finally(()=>reloadTx(location.search.slice(1),false)); }
+    if(e.target.closest('a,button,input,select,label') || String(getSelection())) return;
+    openTx(main.dataset.id);
+  });
 
   // فیلترها → همه اجاکسی
   form.addEventListener('submit', e=>{ e.preventDefault(); reloadTx(); });
@@ -161,7 +189,9 @@
     const pg=e.target.closest('.pagi a[href]'); if(!pg) return;
     e.preventDefault(); reloadTx(new URL(pg.href,location.origin).searchParams.toString());
   });
-  window.addEventListener('popstate', ()=> reloadTx(new URL(location.href).searchParams.toString(), false));
+  // بستنِ مودال هم popstate می‌دهد؛ فقط وقتی فیلترِ آدرس واقعاً عوض شده دوباره بخوان
+  let shownQS=location.search;
+  window.addEventListener('popstate', ()=>{ if(location.search!==shownQS) reloadTx(location.search.slice(1), false); });
   // نوارِ تاریخ از همین سواپِ نتیجه استفاده کند (بدونِ رفرش)
   window.rangeReload = url => reloadTx(new URL(url, location.origin).searchParams.toString());
 

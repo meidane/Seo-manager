@@ -2930,3 +2930,100 @@ tr[data-open-row]:hover .row-act{color:var(--primary-400);border-color:var(--pri
   .fx-split{grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:8px;border-bottom:1px solid var(--stroke-soft)}
 }
 .row-a{display:contents;color:inherit}
+
+/* ═══ حسابداری روی گوشی (≤۷۶۰px) ═══
+   `table.mc` = هر ردیف یک کارت. نقشِ خانه‌ها: m0/m1 عنوان، m2 مبلغ، m3 ریزِ خطِ دوم، m4 انتهای خطِ دوم، m5 دکمه‌ها،
+   mx آیکنِ ردیف، na = روی گوشی پنهان، `data-l` = برچسب. `m-grid` = دو ستونِ برچسب‌دار. `m-form` = ردیفِ فرم. */
+.tx-m,.m-only,.fx-rec:empty{display:none}
+.fx-rec{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.fx-rec .chip{cursor:pointer;font-family:inherit}
+@media(max-width:760px){
+  .m-only{display:inline-flex}
+  .mc.mc.mc,.mc>tbody,.mc>tfoot{display:block;width:100%;min-width:0!important}
+  .mc>thead{display:none}
+  .mc>*>tr:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:12px;border-bottom:1px solid var(--stroke-soft);position:relative}
+  .mc>tbody:last-child>tr:last-child{border-bottom:0}
+  .mc.mc>*>tr>td{padding:0!important;border:0!important;background:none!important;height:auto;max-width:100%!important;text-align:start;font-size:13px}
+  .mc.mc>*>tr>td:empty,.mc.mc>*>tr>td.na{display:none}
+  .mc td[data-l]::before{content:attr(data-l) " ";font-size:11px;font-weight:400;color:var(--text-faint)}
+  .mc.mc>*>tr>td.m0{order:0;flex:none}
+  .mc.mc>*>tr>td.m1{order:1;flex:1 1 calc(100% - 175px);min-width:0;overflow-wrap:anywhere;line-height:1.7;white-space:normal}
+  .mc.mc>*>tr>td.m2{order:2;flex:none;min-width:105px;text-align:end;font-size:14.5px;font-weight:700}
+  .mc>*>tr:not(.split-child)::after{content:"";order:3;flex-basis:100%}
+  .mc.mc>*>tr>td.m3{order:4;flex:0 1 auto;font-size:12px;color:var(--text-dim)}
+  .mc>*>tr>td.m3.dep{color:var(--success)}.mc>*>tr>td.m3.wd{color:var(--danger)}
+  .mc.mc>*>tr>td.m4{order:5;margin-inline-start:auto;font-size:12.5px}
+  .mc.mc>*>tr>td.m5{order:6;flex-basis:100%;display:flex;gap:8px;margin-top:4px}
+  .mc .m5 .mini{padding:7px 14px;font-size:12px;margin:0}
+  .mc>*>tr:has(>.mx>*){padding-inline-end:52px}
+  .mc.mc>*>tr>td.mx{position:absolute;inset-inline-end:8px;top:50%;transform:translateY(-50%)}
+  .mc>*>tr:has(>.mx>.tag){padding-inline-end:64px}
+  .fin-nav~.card .field .rs{display:block;width:100%}
+  .fin-nav~.card .field .rs-btn{min-height:44px}
+  .mx .row-act{min-width:36px;min-height:36px}
+  .mc>*>tr.split-child:not([hidden]){padding:7px 26px 7px 12px;background:var(--row-alt)}
+  .mc>*>tr.split-child .m2{font-size:12.5px}
+  .lg-caret{padding:8px 12px;margin:-8px 0;font-size:15px}
+  .sheet-wrap:has(>.mc),.tscroll:has(>.mc),.sheet-wrap:has(>.m-form){overflow:visible}
+  .fx-flow:has(>.mc){max-height:none}
+  /* برچسب/عدد در دو ستون */
+  .m-grid>tbody>tr:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+  .m-grid>tbody>tr::after{display:none}
+  .m-grid.mc>tbody>tr>td:first-child{grid-column:1/-1;font-weight:600}
+  .m-grid td[data-l]::before{display:block}
+  /* ردیف‌های فرمِ فاکتور و حقوق */
+  .m-form.m-form,.m-form>tbody{display:block;min-width:0}
+  .m-form>thead{display:none}
+  .m-form>tbody>tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px 12px;border-bottom:1px solid var(--stroke-soft);align-items:end}
+  .m-form.m-form>tbody>tr>td{padding:0;border:0;background:none;height:auto;text-align:start}
+  .m-form .rownum{display:none}
+  .m-form td.full{grid-column:1/-1}
+  .m-form td[data-l]::before{content:attr(data-l);display:block;font-size:11.5px;font-weight:400;color:var(--text-dim);margin-bottom:4px}
+  table.sheet.m-form td.edit :is(input,select){width:100%;height:44px;padding:0 12px;background:var(--fill);border:1px solid var(--stroke-soft);border-radius:var(--r-sm)}
+  .m-form .li-total{font-size:15px;font-weight:700}
+  .m-form td:last-child{justify-self:end}
+  .m-form td:last-child .mini{min-width:44px;min-height:40px;font-size:16px}
+  #pay-lines>tbody>tr{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto}
+  /* تراکنش‌ها */
+  #tx-sheet td.edit{display:none}
+  #tx-sheet>tbody>tr{cursor:pointer}
+  #tx-sheet>tbody>tr:active{background:var(--glass-hover)}
+  .mc.mc>*>tr>td.chk-col{order:0;width:auto;display:grid;place-items:center;margin:-10px -12px -10px -6px;padding:10px 12px!important}
+  #tx-sheet .chk-col input{width:20px;height:20px}
+  #tx-sheet .tx-split-btn{display:none}
+  .mc.mc>*>tr>td.tx-desc{flex-basis:calc(100% - 200px);padding:0!important}
+  .mc.mc>*>tr>td.tx-m{order:5;flex:0 1 auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .mc.mc>*>tr>td.tx-m:has(.tx-m-sug,small){flex-basis:100%}
+  .tx-m .tag{font-size:12px}
+  .tx-m small{flex-basis:100%;font-size:12px;color:var(--text-dim);overflow-wrap:anywhere}
+  .tx-m-sug{flex-basis:100%;display:flex;gap:8px;align-items:baseline;padding:8px 10px;border-radius:var(--r-sm);background:var(--primary-soft);line-height:1.8}
+  .tx-m-t{min-width:0;overflow-wrap:anywhere;font-size:12.5px}
+  .tx-m-act{flex-basis:100%;display:grid;grid-template-columns:2fr 1fr 1fr;gap:8px}
+  .tx-m-act .btn{min-height:40px;justify-content:center}
+  .ai-banner{flex-wrap:wrap}
+  .ai-banner>span:nth-child(2){flex:1;min-width:0}
+  .ai-banner .ai-acts{flex-basis:100%}
+  .ai-banner .ai-acts .btn{flex:1;min-height:40px;justify-content:center}
+  /* فیلترها پشتِ دکمه */
+  .filters.m-fold>.search{order:-1;flex:1 1 100%;max-width:none!important}
+  .filters.m-fold:not(.show)>:not(.search):not(.m-keep){display:none}
+  .filters.m-fold>.m-keep{order:-1;min-height:38px;display:inline-flex;align-items:center}
+  .filters.m-fold.show>:not(.search):not(.m-keep){flex:1 1 calc(50% - 6px);max-width:none!important;min-width:0}
+  .filters.m-fold .ms-btn{width:100%;min-height:40px;justify-content:center}
+  #tx-fbtn.on{border-color:var(--primary-ring);color:var(--primary-400)}
+  /* نوارِ گروهی */
+  #bulkbar{left:10px!important;right:10px;transform:none!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;flex-wrap:wrap}
+  #bulkbar .rs{flex:1 1 40%;min-width:0}
+  /* پنجرهٔ ویرایش */
+  .fx-tx .rs-btn,.fx-tx .input,.fx-tx select{min-height:44px}
+  .fx-tx .field .rs{display:block;width:100%}
+  .fx-tx .field .rs-btn{width:100%}
+  body:has(.fin-nav) .toast-wrap{bottom:auto;top:calc(10px + env(safe-area-inset-top))}
+  .fx-rec .chip,.fx-tx .fx-cats .chip{padding:8px 13px}
+  .modal-wide:has(.fx-tx) .modal-f{flex-wrap:wrap;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  .modal-wide:has(.fx-tx) .modal-f>*{flex:1 1 40%;min-height:44px;justify-content:center;margin:0}
+  .modal-wide:has([data-save=next]) .modal-f>a{order:3;flex-basis:100%;min-height:36px;border:0;background:none;box-shadow:none}
+  .fx-bar .chip,.fx-act .btn,.row-act{min-height:36px}
+  /* iOS با فونتِ کمتر از ۱۶ روی ورودی زوم می‌کند */
+  .filters :is(input,select),.fx-tx :is(input,select),.fx-bar .input,.fx-item input,.m-form :is(input,select),.pl-ctl .input,.fin-nav~.card :is(.input,select),.rs-search{font-size:16px!important}
+}

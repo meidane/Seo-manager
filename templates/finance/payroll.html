@@ -15,21 +15,21 @@
   <section class="card glass">
     {% if payrolls %}
       <div class="tscroll">
-      <table>
+      <table class="mc">
         <thead><tr><th>همکار</th><th>ماه</th><th>اجزا</th><th>جمع</th><th>مانده (کل حساب)</th><th></th></tr></thead>
         <tbody>
           {% for p in payrolls %}
             <tr data-id="{{ p.id }}" class="pay-row" onclick="location.href='{% url 'finance:payroll_edit_page' p.id %}'" style="cursor:pointer" title="ویرایشِ حقوق">
-              <td><div class="assignee-cell">{% include "tasks/_avatar.html" with colleague=p.colleague %}<b>{{ p.colleague.full_name }}</b></div></td>
-              <td class="num-c">{{ p.month_name }} {{ p.year|fa_digits }}</td>
-              <td>{% for it in p.items.all %}<span class="tag t-mute" style="margin:1px">{{ it.title }}: {{ it.amount|money }}</span>{% endfor %}</td>
-              <td class="num-c" style="font-weight:700">{{ p.total|money }}</td>
+              <td class="m1"><div class="assignee-cell">{% include "tasks/_avatar.html" with colleague=p.colleague %}<b>{{ p.colleague.full_name }}</b></div></td>
+              <td class="num-c m3">{{ p.month_name }} {{ p.year|fa_digits }}</td>
+              <td class="m3">{% for it in p.items.all %}<span class="tag t-mute" style="margin:1px">{{ it.title }}: {{ it.amount|money }}</span>{% endfor %}</td>
+              <td class="num-c m2" style="font-weight:700">{{ p.total|money }}</td>
               {% with bal=balances|dictkey:p.colleague_id catid=salary_cat|dictkey:p.colleague_id %}
-              <td class="num-c">
+              <td class="num-c m3" data-l="مانده‌ی کل">
                 {% if catid %}<a href="{% url 'finance:payroll_person' p.colleague_id %}" class="lnk" title="مشاهده‌ی گردش حساب" onclick="event.stopPropagation()" style="font-weight:700;{% if bal > 0 %}color:var(--danger){% elif bal < 0 %}color:var(--warning){% endif %}">{{ bal|money }} ↗</a>{% else %}{{ bal|money }}{% endif %}
               </td>
               {% endwith %}
-              <td style="white-space:nowrap">
+              <td class="m5" style="white-space:nowrap">
                 <a class="mini" href="{% url 'finance:payroll_edit_page' p.id %}" onclick="event.stopPropagation()">ویرایش</a>
                 <button class="mini pay-del" data-id="{{ p.id }}" onclick="event.stopPropagation()">حذف</button>
               </td>

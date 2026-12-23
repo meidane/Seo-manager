@@ -5,21 +5,21 @@
 <section class="card glass">
   {% if invoices %}
     <div class="tscroll">
-    <table>
+    <table class="mc">
       <thead><tr><th>شماره</th><th>تاریخ ثبت</th><th>پروژه</th><th>توضیحات</th><th>تاریخ پرداخت</th><th>جمع کل</th><th>مانده‌ی پروژه</th><th></th></tr></thead>
       <tbody>
         {% for inv in invoices %}
           <tr onclick="location.href='{% url 'finance:invoice_edit_page' inv.pk %}'" style="cursor:pointer">
-            <td class="num-c"><a href="{% url 'finance:invoice_edit_page' inv.pk %}"><b>#{{ inv.number|fa_digits }}</b></a></td>
-            <td class="num-c">{{ inv.issue_date|jalali }}</td>
-            <td>{% if inv.project_id %}<div class="assignee-cell">{% include "projects/_logo.html" with project=inv.project %}<span>{{ inv.project.name }}</span></div>{% else %}—{% endif %}</td>
-            <td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ inv.description }}">{{ inv.description|default:'—' }}</td>
-            <td class="num-c">{% if inv.due_date %}{{ inv.due_date|jalali }}{% else %}—{% endif %}</td>
-            <td class="num-c" style="font-weight:700">{{ inv.grand_total|money }}</td>
+            <td class="num-c m0"><a href="{% url 'finance:invoice_edit_page' inv.pk %}"><b>#{{ inv.number|fa_digits }}</b></a></td>
+            <td class="num-c m3">{{ inv.issue_date|jalali }}</td>
+            <td class="m1">{% if inv.project_id %}<div class="assignee-cell">{% include "projects/_logo.html" with project=inv.project %}<span>{{ inv.project.name }}</span></div>{% else %}—{% endif %}</td>
+            <td class="m3{% if not inv.description %} na{% endif %}" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="{{ inv.description }}">{{ inv.description|default:'—' }}</td>
+            <td class="m3{% if not inv.due_date %} na{% endif %}" data-l="پرداخت">{% if inv.due_date %}{{ inv.due_date|jalali }}{% else %}—{% endif %}</td>
+            <td class="num-c m2" style="font-weight:700">{{ inv.grand_total|money }}</td>
             {% if inv.project_id %}{% with bal=project_bal|dictkey:inv.project_id %}
-              <td class="num-c">{% if can_edit_finance %}<a href="{% url 'finance:project_account' inv.project_id %}" class="lnk" onclick="event.stopPropagation()" title="مشاهده‌ی گردش حساب" style="font-weight:700;{% if bal > 0 %}color:var(--warning){% elif bal < 0 %}color:var(--danger){% endif %}">{{ bal|money }} ↗</a>{% else %}<b style="{% if bal > 0 %}color:var(--warning){% elif bal < 0 %}color:var(--danger){% endif %}">{{ bal|money }}</b>{% endif %}</td>
+              <td class="num-c m3" data-l="مانده‌ی پروژه">{% if can_edit_finance %}<a href="{% url 'finance:project_account' inv.project_id %}" class="lnk" onclick="event.stopPropagation()" title="مشاهده‌ی گردش حساب" style="font-weight:700;{% if bal > 0 %}color:var(--warning){% elif bal < 0 %}color:var(--danger){% endif %}">{{ bal|money }} ↗</a>{% else %}<b style="{% if bal > 0 %}color:var(--warning){% elif bal < 0 %}color:var(--danger){% endif %}">{{ bal|money }}</b>{% endif %}</td>
             {% endwith %}{% else %}<td class="num-c">—</td>{% endif %}
-            <td style="white-space:nowrap">
+            <td class="m5" style="white-space:nowrap">
               <a class="mini" href="{% url 'finance:invoice_edit_page' inv.pk %}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="بازکردن در تبِ جدید">↗</a>
               {% if can_edit_finance %}<a class="mini" href="{% url 'finance:invoice_new' %}?copy={{ inv.pk }}" onclick="event.stopPropagation()" title="ساختِ فاکتورِ جدید با همین اطلاعات">کپی</a>
               <button class="mini inv-del" data-id="{{ inv.id }}">حذف</button>{% endif %}

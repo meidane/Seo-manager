@@ -5,7 +5,7 @@
 <section class="card glass" style="margin-bottom:14px">
   <div class="card-h"><h3>سود و زیان بر اساس بابت <span style="font-size:11px;color:var(--text-faint);font-weight:400">· درآمد از {% if income_mode == 'invoice' %}فاکتور{% else %}تراکنش{% endif %}</span></h3><div class="side-c"><a href="{% url 'finance:banks' %}" class="chip">مدیریت بابت‌ها</a></div></div>
   <div class="tscroll">
-  <table>
+  <table class="mc m-grid">
     <thead><tr>
       <th>بابت</th>
       <th class="num-c{% if income_mode == 'invoice' %} inc-on{% endif %}" title="جمعِ فاکتورهای این بابت در بازه (تاریخِ ثبتِ فاکتور)">درآمد (فاکتور)</th>
@@ -17,19 +17,19 @@
       {% for c in cats %}
         <tr class="cat-row" data-cat-row="{{ c.id }}" title="مشاهدهٔ گزارشِ گردشِ حسابِ «{{ c.name }}»" style="cursor:pointer">
           <td><i class="pdot" style="background:{{ c.color }};display:inline-block;margin-inline-end:6px"></i><a href="{% url 'finance:ledger' %}?category={{ c.id }}{% if range_key and range_key != 'all' %}{% if range_key == 'custom' %}&from={{ range_start_fa }}&to={{ range_end_fa }}{% else %}&range={{ range_key }}{% endif %}{% endif %}">{{ c.name }}</a></td>
-          <td class="num-c {% if c.invoice %}dep{% endif %}{% if income_mode == 'invoice' %} inc-on{% endif %}">{{ c.invoice|money }}</td>
-          <td class="num-c {% if c.deposit %}dep{% endif %}{% if income_mode == 'transaction' %} inc-on{% endif %}">{{ c.deposit|money }}</td>
-          <td class="num-c {% if c.expense %}wd{% endif %}">{{ c.expense|money }}</td>
-          <td class="num-c" style="font-weight:700;color:{% if c.net >= 0 %}var(--success){% else %}var(--danger){% endif %}">{{ c.net|money }}</td>
+          <td data-l="درآمد (فاکتور)" class="num-c {% if c.invoice %}dep{% endif %}{% if income_mode == 'invoice' %} inc-on{% endif %}">{{ c.invoice|money }}</td>
+          <td data-l="واریز (تراکنش)" class="num-c {% if c.deposit %}dep{% endif %}{% if income_mode == 'transaction' %} inc-on{% endif %}">{{ c.deposit|money }}</td>
+          <td data-l="هزینه" class="num-c {% if c.expense %}wd{% endif %}">{{ c.expense|money }}</td>
+          <td data-l="خالص" class="num-c" style="font-weight:700;color:{% if c.net >= 0 %}var(--success){% else %}var(--danger){% endif %}">{{ c.net|money }}</td>
         </tr>
       {% empty %}<tr><td colspan="5"><div class="empty" style="padding:18px">بابتی تعریف نشده</div></td></tr>{% endfor %}
       {% if cats %}
         <tr style="font-weight:700;border-top:2px solid var(--stroke)">
           <td>جمعِ کل</td>
-          <td class="num-c dep{% if income_mode == 'invoice' %} inc-on{% endif %}">{{ cats_total.invoice|money }}</td>
-          <td class="num-c dep{% if income_mode == 'transaction' %} inc-on{% endif %}">{{ cats_total.deposit|money }}</td>
-          <td class="num-c wd">{{ cats_total.expense|money }}</td>
-          <td class="num-c" style="color:{% if cats_total.net >= 0 %}var(--success){% else %}var(--danger){% endif %}">{{ cats_total.net|money }}</td>
+          <td data-l="درآمد (فاکتور)" class="num-c dep{% if income_mode == 'invoice' %} inc-on{% endif %}">{{ cats_total.invoice|money }}</td>
+          <td data-l="واریز (تراکنش)" class="num-c dep{% if income_mode == 'transaction' %} inc-on{% endif %}">{{ cats_total.deposit|money }}</td>
+          <td data-l="هزینه" class="num-c wd">{{ cats_total.expense|money }}</td>
+          <td data-l="خالص" class="num-c" style="color:{% if cats_total.net >= 0 %}var(--success){% else %}var(--danger){% endif %}">{{ cats_total.net|money }}</td>
         </tr>
       {% endif %}
     </tbody>

@@ -29,23 +29,23 @@
     if (r.kind === 'invoice') tag = '<span class="tag t-warn" style="margin-inline-end:4px">فاکتور</span>';
     else if (r.split) tag = '<span class="tag t-mute" style="margin-inline-end:4px">تفکیک</span>';
     var caret = (r.lines && r.lines.length) ? '<button type="button" class="lg-caret" data-inv="' + r.ref_id + '" aria-expanded="false" title="ریزِ فاکتور" aria-label="ریزِ فاکتور">▸</button> ' : '';
-    var bal = '<td class="num-c" style="font-weight:700;' + (r.balance < 0 ? 'color:var(--danger)' : '') + '">' + money(r.balance) + '</td>';
+    var bal = '<td class="num-c m4" data-l="مانده" style="font-weight:700;' + (r.balance < 0 ? 'color:var(--danger)' : '') + '">' + money(r.balance) + '</td>';
     var main = '<tr' + (act.indexOf('row-act') > 0 ? ' data-open-row' : '') + '>' +
-      '<td class="num-c">' + money(i + 1) + '</td>' +
-      '<td class="num-c">' + esc(r.date) + '</td>' +
-      '<td style="text-align:right">' + tag + caret + esc(r.title) + '</td>' +
-      '<td>' + (r.cat ? '<span style="color:var(--text-dim);font-size:12px">' + esc(r.cat) + '</span>' : '—') + '</td>' +
-      '<td>' + (r.bank ? '<span class="tag t-mute" style="white-space:nowrap">' + esc(r.bank) + '</span>' : '—') + '</td>' +
-      '<td class="num ' + (r.deposit ? 'dep' : '') + '">' + (r.deposit ? money(r.deposit) : '—') + '</td>' +
-      '<td class="num ' + (r.withdrawal ? 'wd' : '') + '">' + (r.withdrawal ? money(r.withdrawal) : '—') + '</td>' +
-      bal + '<td>' + act + '</td></tr>';
+      '<td class="num-c na">' + money(i + 1) + '</td>' +
+      '<td class="num-c m3">' + esc(r.date) + '</td>' +
+      '<td class="m1" style="text-align:right">' + tag + caret + esc(r.title) + '</td>' +
+      '<td class="m3' + (r.cat ? '' : ' na') + '">' + (r.cat ? '<span style="color:var(--text-dim);font-size:12px">' + esc(r.cat) + '</span>' : '—') + '</td>' +
+      '<td class="m3' + (r.bank ? '' : ' na') + '">' + (r.bank ? '<span class="tag t-mute" style="white-space:nowrap">' + esc(r.bank) + '</span>' : '—') + '</td>' +
+      '<td class="num ' + (r.deposit ? 'dep m2' : 'na') + '">' + (r.deposit ? money(r.deposit) : '—') + '</td>' +
+      '<td class="num ' + (r.withdrawal ? 'wd m2' : 'na') + '">' + (r.withdrawal ? money(r.withdrawal) : '—') + '</td>' +
+      bal + '<td class="mx">' + act + '</td></tr>';
     if (r.lines && r.lines.length) {
       main += r.lines.map(function (li) {
         return '<tr class="split-child lg-inv-line lg-inv-line-' + r.ref_id + '" hidden>' +
           '<td></td><td></td>' +
-          '<td style="text-align:right;color:var(--text-dim)"><span class="split-mark">└</span> ' + esc(li.desc || '—') + ' <span style="opacity:.7">× ' + money(li.qty) + '</span></td>' +
-          '<td style="color:var(--text-dim);font-size:12px">' + esc(li.cat) + '</td><td></td><td></td>' +
-          '<td class="num wd" style="opacity:.75">' + money(li.total) + '</td><td></td><td></td></tr>';
+          '<td class="m1" style="text-align:right;color:var(--text-dim)"><span class="split-mark">└</span> ' + esc(li.desc || '—') + ' <span style="opacity:.7">× ' + money(li.qty) + '</span></td>' +
+          '<td class="m3" style="color:var(--text-dim);font-size:12px">' + esc(li.cat) + '</td><td></td><td></td>' +
+          '<td class="num wd m2" style="opacity:.75">' + money(li.total) + '</td><td></td><td></td></tr>';
       }).join('');
     }
     return main;
@@ -66,16 +66,16 @@
     }
     var rows = d.rows.map(function (r, i) { return rowHtml(r, i, { edit: d.can_edit, self: box.dataset.self || '' }); }).join('');
     body.innerHTML =
-      '<div class="sheet-wrap"><table class="sheet ledger"><thead><tr>' +
+      '<div class="sheet-wrap"><table class="sheet ledger mc"><thead><tr>' +
       '<th style="width:38px"></th><th style="width:104px">تاریخ</th><th>شرح</th>' +
       '<th style="width:130px">بابت</th><th style="width:110px">بانک</th>' +
       '<th style="width:120px">واریز</th><th style="width:120px">برداشت</th><th style="width:130px">مانده</th><th style="width:56px"></th>' +
       '</tr></thead><tbody>' + rows + '</tbody>' +
       '<tfoot><tr style="border-top:2px solid var(--stroke);font-weight:700">' +
-      '<td></td><td></td><td style="text-align:right">جمع (بازهٔ نمایش)</td><td></td><td></td>' +
-      '<td class="num dep">' + money(d.total_deposit) + '</td>' +
-      '<td class="num wd">' + money(d.total_withdrawal) + '</td>' +
-      '<td class="num-c" style="' + (d.project_balance < 0 ? 'color:var(--danger)' : 'color:var(--info)') + '">' + money(d.project_balance) + '</td><td></td>' +
+      '<td></td><td></td><td class="m1" style="text-align:right">جمع (بازهٔ نمایش)</td><td></td><td></td>' +
+      '<td class="num dep m3" data-l="واریز">' + money(d.total_deposit) + '</td>' +
+      '<td class="num wd m3" data-l="برداشت">' + money(d.total_withdrawal) + '</td>' +
+      '<td class="num-c m4" data-l="مانده" style="' + (d.project_balance < 0 ? 'color:var(--danger)' : 'color:var(--info)') + '">' + money(d.project_balance) + '</td><td></td>' +
       '</tr></tfoot></table></div>';
     // بازکردنِ ریزِ فاکتور (مثلِ ledger.html)
     body.querySelectorAll('.lg-caret').forEach(function (c) {

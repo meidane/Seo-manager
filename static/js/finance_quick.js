@@ -71,7 +71,8 @@
   }
 
   // ── پنجرهٔ ویرایشِ تراکنش ──
-  async function editTx(id, from) {
+  async function editTx(id, from, o) {
+    o = o || {};   // {next: بازکردنِ تراکنشِ بعدی، saved: تازه‌سازیِ دلخواه} — صفحهٔ تراکنش‌ها روی موبایل
     const t = await App.fetchJSON('/finance/api/tx/' + id + '/info/');
     const options = (list, sel, empty) => '<option value="">' + empty + '</option>' +
       list.map(o => '<option value="' + o.id + '"' + (o.id === sel ? ' selected' : '') + '>' + esc(o.name) + '</option>').join('');
@@ -80,13 +81,24 @@
       '<div class="modal-h"><h3>ویرایشِ تراکنش</h3><button type="button" class="x" data-x aria-label="بستن">×</button></div>' +
       '<div class="modal-b fx-tx"><div class="fx-txh"><b class="' + (t.dir === 'in' ? 'dep' : 'wd') + '">' + (t.dir === 'in' ? 'واریز ' : 'برداشت ') + fmt(t.amount) + '</b>' +
       '<span>' + esc(t.date) + ' · ' + esc(t.bank) + '</span><small>' + esc(t.description) + '</small></div>' +
-      '<div data-single><div class="field"><label>پروژه</label><select data-p>' + options(t.opts.projects, t.project, 'بدون پروژه') + '</select></div>' +
-      '<div class="field"><label>بابت</label><div class="fx-cats" data-cats></div><select data-c>' + options(t.opts.categories, null, '＋ افزودنِ بابت') + '</select></div></div>' +
+      '<div data-single><div class="field"><label>پروژه</label><select class="rich-select" data-p>' + options(t.opts.projects, t.project, 'بدون پروژه') + '</select><div class="fx-rec" data-rec="p"></div></div>' +
+      '<div class="field"><label>بابت</label><div class="fx-cats" data-cats></div><select class="rich-select" data-c>' + options(t.opts.categories, null, '＋ افزودنِ بابت') + '</select><div class="fx-rec" data-rec="c"></div></div></div>' +
       '<div class="field"><label>توضیح</label><input class="input" data-n maxlength="255"></div>' +
       '<div data-splits></div><div class="fx-act start"><button type="button" class="btn btn-sm" data-add-split>＋ تقسیم بینِ چند پروژه یا بابت</button><span data-rest></span></div></div>' +
-      '<div class="modal-f"><a class="btn" href="/finance/transactions/?ids=' + t.id + '">در صفحه‌ی تراکنش‌ها</a><button type="button" class="btn btn-p" data-save>ذخیره</button></div>', { wide: true });
+      '<div class="modal-f"><a class="btn" href="/finance/transactions/?ids=' + t.id + '">در صفحه‌ی تراکنش‌ها</a><button type="button" class="btn btn-p" data-save>ذخیره</button>' + (o.next ? '<button type="button" class="btn btn-p" data-save="next">ذخیره و بعدی</button>' : '') + '</div>', { wide: true });
     const $ = s => root.querySelector(s), box = $('[data-splits]');
     $('[data-n]').value = t.note || '';
+    // آخرین پروژه/بابت‌های استفاده‌شده در همین دستگاه → یک لمس
+    root.querySelectorAll('[data-rec]').forEach(b => {
+      const list = b.dataset.rec === 'p' ? t.opts.projects : t.opts.categories;
+      b.innerHTML = recent(b.dataset.rec).map(i => list.find(x => x.id === i)).filter(Boolean).slice(0, 4)
+        .map(x => '<button type="button" class="chip" data-v="' + x.id + '">' + esc(x.name) + '</button>').join('');
+      b.onclick = e => {
+        const c = e.target.closest('[data-v]'); if (!c) return;
+        const s = $(b.dataset.rec === 'p' ? '[data-p]' : '[data-c]');
+        s.value = c.dataset.v; s.dispatchEvent(new Event('change')); s.dispatchEvent(new Event('rs-refresh'));
+      };
+    });
     const had = t.splits.length > 0;
     function drawCats() {
       $('[data-cats]').innerHTML = cats.map(c => { const o = t.opts.categories.find(x => x.id === c); return '<button type="button" class="chip on" data-rm="' + c + '">' + esc(o ? o.name : c) + ' ×</button>'; }).join('');
@@ -109,7 +121,8 @@
       rest();
     }
     t.splits.forEach(addSplit); drawCats(); rest();
-    $('[data-c]').onchange = e => { const v = +e.target.value; if (v && !cats.includes(v)) cats.push(v); e.target.value = ''; drawCats(); };
+    if (window.RichSelect) RichSelect.init(root);
+    $('[data-c]').onchange = e => { const v = +e.target.value; if (v && !cats.includes(v)) cats.push(v); e.target.value = ''; e.target.dispatchEvent(new Event('rs-refresh')); drawCats(); };
     $('[data-cats]').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) { cats = cats.filter(c => c !== +b.dataset.rm); drawCats(); } };
     $('[data-add-split]').onclick = () => {
       // اولین تقسیم: تخصیصِ فعلی می‌شود بخشِ اول، باقی برای بخشِ دوم
@@ -120,11 +133,12 @@
     box.addEventListener('input', rest);
     box.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { b.parentNode.remove(); rest(); } });
     $('[data-x]').onclick = () => App.closeModal();
-    $('[data-save]').onclick = async e => {
+    root.querySelectorAll('[data-save]').forEach(s => { s.onclick = async e => {
       const btn = e.currentTarget, rows = [...box.children];
       if (rows.length && rest() < 0) return App.toast('جمعِ بخش‌ها از مبلغِ تراکنش بیشتر است', 'warn');
       if (rows.some(r => !amount(r))) return App.toast('مبلغِ همه‌ی بخش‌ها را بنویس', 'warn');
       btn.disabled = true;
+      const goNext = btn.dataset.save === 'next';
       try {
         const body = { note: $('[data-n]').value.trim() };
         if (!rows.length) { body.project = $('[data-p]').value || null; body.categories = cats; }
@@ -133,12 +147,22 @@
           await App.fetchJSON('/finance/api/tx/' + t.id + '/split/', { method: 'POST', body: { splits: rows.map(r => ({
             amount: amount(r), project: r.querySelector('[data-sp]').value || null, category: r.querySelector('[data-sc]').value || null, note: r.querySelector('[data-sn]').value })) } });
         }
-        App.closeModal();
+        remember('p', rows.length ? rows.map(r => +r.querySelector('[data-sp]').value) : [+$('[data-p]').value]);
+        remember('c', rows.length ? rows.map(r => +r.querySelector('[data-sc]').value) : cats);
+        if (!goNext) App.closeModal();
         App.toast(res.warning && !rows.length ? res.warning : 'ذخیره شد', res.warning && !rows.length ? 'warn' : 'ok');
-        setTimeout(() => refresh(from), 60);   // بعد از history.back()ِ بستنِ مودال
+        if (goNext) { if (o.saved) o.saved(); return o.next(); }
+        setTimeout(() => o.saved ? o.saved() : refresh(from), 60);   // بعد از history.back()ِ بستنِ مودال
       } catch (_) { btn.disabled = false; }
-    };
+    }; });
   }
+  const recent = k => { try { return JSON.parse(localStorage.getItem('fin-rec-' + k)) || []; } catch (_) { return []; } };
+  function remember(k, ids) { try { localStorage.setItem('fin-rec-' + k, JSON.stringify([...new Set([...ids.filter(Boolean), ...recent(k)])].slice(0, 8))); } catch (_) {} }
+  window.FinQuick = { editTx };
+
+  // تبِ فعالِ منوی حسابداری روی گوشی دیده شود
+  const nav = document.querySelector('.fin-nav'), on = nav && nav.querySelector('.on');
+  if (on) nav.scrollLeft += on.getBoundingClientRect().left + on.offsetWidth / 2 - nav.getBoundingClientRect().left - nav.clientWidth / 2;
 
   // ── رویدادها ──
   document.addEventListener('click', async e => {

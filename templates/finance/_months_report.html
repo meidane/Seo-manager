@@ -2,17 +2,17 @@
 {% if months_sum %}
 <section class="card glass" style="margin-bottom:14px">
   <div class="card-h"><h3>ماه به ماه</h3></div>
-  <div class="tscroll"><table>
+  <div class="tscroll"><table class="mc m-grid">
     <thead><tr><th>ماه</th><th class="num-c">فاکتور شده</th><th class="num-c">دریافتی از پروژه‌ها</th><th class="num-c">حقوقِ پرداختی</th><th class="num-c">کلِ واریز</th><th class="num-c">کلِ برداشت</th><th class="num-c">واریز − برداشت</th></tr></thead>
     <tbody>{% for m in months_sum %}
       <tr>
         <td style="white-space:nowrap"><a class="lnk" href="{% url 'finance:transactions' %}?from={{ m.start|jalali }}&to={{ m.end|jalali }}" title="تراکنش‌های این ماه">{{ m.name }} {{ m.year|fa_digits }}</a></td>
-        <td class="num-c">{{ m.invoiced|money }}</td>
-        <td class="num-c dep">{{ m.received|money }}</td>
-        <td class="num-c wd">{{ m.salary|money }}</td>
-        <td class="num-c">{{ m.in|money }}</td>
-        <td class="num-c">{{ m.out|money }}</td>
-        <td class="num-c {% if m.net < 0 %}wd{% else %}dep{% endif %}" style="font-weight:700">{{ m.net|money }}</td>
+        <td data-l="فاکتور شده" class="num-c">{{ m.invoiced|money }}</td>
+        <td data-l="دریافتی از پروژه‌ها" class="num-c dep">{{ m.received|money }}</td>
+        <td data-l="حقوقِ پرداختی" class="num-c wd">{{ m.salary|money }}</td>
+        <td data-l="کلِ واریز" class="num-c">{{ m.in|money }}</td>
+        <td data-l="کلِ برداشت" class="num-c">{{ m.out|money }}</td>
+        <td data-l="واریز − برداشت" class="num-c {% if m.net < 0 %}wd{% else %}dep{% endif %}" style="font-weight:700">{{ m.net|money }}</td>
       </tr>{% endfor %}</tbody>
   </table></div>
   <p class="fx-foot">کلِ واریز و برداشت، جابه‌جایی بینِ حساب‌های خودتان را هم دارد.</p>

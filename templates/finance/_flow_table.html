@@ -1,16 +1,16 @@
 {% load seo_extras %}
 {% comment %}گردشِ حسابِ فشرده زیرِ حسابِ همکار/پروژه. نیاز: ledger, in_label, out_label.{% endcomment %}
-<div class="fx-flow"><table class="fx-table">
+<div class="fx-flow"><table class="fx-table mc">
   <thead><tr><th>تاریخ</th><th>شرح</th><th>{{ in_label }}</th><th>{{ out_label }}</th><th>مانده</th><th></th></tr></thead>
   <tbody>
   {% for r in ledger.rows %}
     <tr data-open-row>
-      <td class="n">{{ r.date_fa }}</td>
-      <td class="d"><span title="{{ r.title }}">{{ r.title }}</span>{% if r.split %} <span class="tag t-mute">بخشی از یک تراکنش</span>{% endif %}{% if r.bank %} <small>{{ r.bank }}</small>{% endif %}{% if r.info %} <small>{{ r.info|money }} به حسابِ خودش واریز شده؛ در مانده حساب نمی‌شود</small>{% endif %}</td>
-      <td class="n dep">{% if r.deposit %}{{ r.deposit|money }}{% endif %}</td>
-      <td class="n wd">{% if r.withdrawal %}{{ r.withdrawal|money }}{% endif %}</td>
-      <td class="n"><b>{{ r.balance|money }}</b></td>
-      <td>{% include "finance/_row_action.html" %}</td>
+      <td class="n m3">{{ r.date_fa }}</td>
+      <td class="d m1"><span title="{{ r.title }}">{{ r.title }}</span>{% if r.split %} <span class="tag t-mute">بخشی از یک تراکنش</span>{% endif %}{% if r.bank %} <small>{{ r.bank }}</small>{% endif %}{% if r.info %} <small>{{ r.info|money }} به حسابِ خودش واریز شده؛ در مانده حساب نمی‌شود</small>{% endif %}</td>
+      <td class="n dep m2">{% if r.deposit %}{{ r.deposit|money }}{% endif %}</td>
+      <td class="n wd m2">{% if r.withdrawal %}{{ r.withdrawal|money }}{% endif %}</td>
+      <td class="n m4" data-l="مانده"><b>{{ r.balance|money }}</b></td>
+      <td class="mx">{% include "finance/_row_action.html" %}</td>
     </tr>
   {% empty %}<tr><td colspan="6" class="fx-empty">هنوز گردشی ثبت نشده.</td></tr>{% endfor %}
   </tbody>
