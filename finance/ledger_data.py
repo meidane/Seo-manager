@@ -56,7 +56,7 @@ def _all_rows(project_id):
                     continue
                 amt = int(s.amount or 0)
                 rows.append({
-                    'date': t.date, 'title': (s.note or t.description or '—') + ' — تفکیک',
+                    'date': t.date, 'title': s.title + ' — تفکیک',
                     'kind': 'tx', 'ref_id': t.id, 'split': True,
                     'deposit': amt if t.deposit else 0,
                     'withdrawal': amt if t.withdrawal else 0,
@@ -126,7 +126,7 @@ def salary_ledger(colleague_id, start=None, end=None):
         for t in tx:
             # تراکنشِ تفکیک‌شده فقط با بخش‌های خودش حساب می‌شود (بابتِ والد غیرفعال است) — مثلِ salary_balances
             all_splits = list(t.splits.all())
-            parts = ([(abs(int(s.amount or 0)), s.note, True) for s in all_splits if s.category_id == cat.id] if all_splits
+            parts = ([(abs(int(s.amount or 0)), s.title, True) for s in all_splits if s.category_id == cat.id] if all_splits
                      else [(int(t.withdrawal or t.deposit or 0), '', False)])
             for amt, s_note, is_split in parts:
                 paid = bool(t.withdrawal)

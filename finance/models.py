@@ -193,6 +193,12 @@ class TransactionSplit(models.Model):
     def __str__(self):
         return f'{self.transaction_id} — {self.amount}'
 
+    @property
+    def title(self):
+        """شرحِ بخش در گردشِ حساب: توضیحِ خودش؛ اگر ندارد صریح می‌گوید متن مالِ کلِ تراکنش است."""
+        t = self.transaction
+        return self.note or f'بدونِ توضیح (کلِ تراکنش: {t.note or t.description or "—"})'
+
 
 class TxLog(models.Model):
     """تاریخچهٔ سبکِ تراکنش: چه کسی، کی، چه چیزی را از چه به چه عوض کرد. نوشتن/برگرداندن فقط از `finance/txlog.py`."""

@@ -133,3 +133,15 @@ class FinanceTests(TestCase):
         PayrollItem.objects.create(payroll=Payroll.objects.create(colleague=col, year=1405, month=8), title='پایه', amount=9)
         self.assertEqual(salary_ledger(col.id)['rows'][0]['date_fa'], '1405/08/30')
         self.assertContains(self.client.get(f'/finance/ledger/?category={Category.objects.get(colleague=col).id}'), '1405/08/30')
+
+    def test_split_without_note_does_not_borrow_parent_note(self):
+        from .accounts import salary_accounts
+        col = Colleague.objects.create(full_name='ع')
+        cat = Category.objects.get(colleague=col)
+        t = Transaction.objects.create(bank_account=self.bank, date=timezone.localdate(), withdrawal=100, note='خرید سیگار')
+        TransactionSplit.objects.create(transaction=t, amount=30, category=cat)
+        TransactionSplit.objects.create(transaction=t, amount=70, category=cat, note='علی‌الحساب')
+        want = {'بدونِ توضیح (کلِ تراکنش: خرید سیگار)', 'علی‌الحساب'}
+        self.assertEqual({r['title'] for r in salary_ledger(col.id)['rows']}, want)
+        self.assertEqual({p['desc'] for p in salary_accounts([col.id])[col.id]['payments']}, want)
+        self.assertEqual(self.client.get(f'/finance/ledger/?category={cat.id}').status_code, 200)

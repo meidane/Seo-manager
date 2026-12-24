@@ -35,7 +35,7 @@ def salary_payments(colleague_ids=None):
               .select_related('transaction__bank_account')):
         t = s.transaction
         out[cat_col[s.category_id]].append({'date': t.date, 'amount': abs(int(s.amount or 0)), 'tx': t.id,
-                                            'desc': s.note or t.note or t.description, 'bank': t.bank_account.name, 'split': True})
+                                            'desc': s.title, 'bank': t.bank_account.name, 'split': True})
     for v in out.values():
         v.sort(key=lambda x: (x['date'], x['tx']))
     return out

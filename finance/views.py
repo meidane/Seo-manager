@@ -672,7 +672,7 @@ class LedgerView(LoginRequiredMixin, FinancePermMixin, TemplateView):
                             continue
                         amt = int(s.amount or 0)
                         rows.append({
-                            'date': t.date, 'title': (s.note or t.description or '—') + ' — تفکیک',
+                            'date': t.date, 'title': s.title + ' — تفکیک',
                             'kind': 'tx', 'ref_id': t.id, 'split': True,
                             'deposit': amt if t.deposit else 0,
                             'withdrawal': amt if t.withdrawal else 0,
