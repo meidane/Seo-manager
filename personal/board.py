@@ -204,7 +204,7 @@ def board(request):
         return JsonResponse(card(numbered([t])[0], pid))
 
 
-FIXED_COLS = ('day', 'doing', 'todo', 'late', 'future', 'idea')
+FIXED_COLS = ('day', 'doing', 'todo', 'future', 'idea')   # «عقب‌افتاده» ستون نیست؛ بالای «در حال انجام» است
 UNHIDEABLE = ('day', 'todo')   # امروز و «برای انجام» (مقصدِ کارهای ستونِ پنهان) پنهان نمی‌شوند
 
 

@@ -12,10 +12,10 @@
   </div>
 
   <div id="lg-panel">
-  <form method="get" class="glass filters" id="ledger-filters">
+  <form method="get" class="glass filters fin-flt" id="ledger-filters">
     {# بانک — چندانتخابی #}
     <div class="ms">
-      <button type="button" class="btn btn-sm ms-btn" id="lg-bank-toggle">بانک{% if selected_banks %} (<span>{{ selected_banks|length|fa_digits }}</span>){% else %}: همه{% endif %} ▾</button>
+      <button type="button" class="ms-btn" id="lg-bank-toggle" data-ms="همه‌ی بانک‌ها"><span class="ms-lb">همه‌ی بانک‌ها</span></button>
       <div class="ms-drop glass" id="lg-bank-box">
         <div class="ms-opts">
         {% for b in banks %}
@@ -30,7 +30,7 @@
     <span style="color:var(--text-faint);font-size:12px">یا</span>
 
     {# بابت — قابلِ جستجو (datalist) #}
-    <input class="input" id="lg-cat-search" list="lg-cats" placeholder="بابت…" autocomplete="off" style="max-width:200px"
+    <input class="input" id="lg-cat-search" list="lg-cats" placeholder="بابت…" autocomplete="off"
            value="{% for c in categories %}{% if filters.category == c.id|stringformat:'s' %}{{ c.name }}{% endif %}{% endfor %}">
     <input type="hidden" name="category" id="lg-category" value="{{ filters.category }}">
     <datalist id="lg-cats">{% for c in categories %}<option value="{{ c.name }}"></option>{% endfor %}</datalist>
@@ -59,7 +59,7 @@
     const out=new URLSearchParams();
     for(const [k,v] of new URLSearchParams(new FormData(form))){ if(v!=='' && v!=null) out.append(k,v); }
     const cur=new URL(location.href).searchParams;
-    ['range','from','to','income'].forEach(k=>{ if(cur.get(k)) out.set(k, cur.get(k)); });
+    ['range','from','to','income','by'].forEach(k=>{ if(cur.get(k)) out.set(k, cur.get(k)); });
     return out.toString();
   }
   function reloadLedger(){ App.rangeReload(BASE+'?'+ledgerQS()); }

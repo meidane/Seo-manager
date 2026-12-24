@@ -513,6 +513,7 @@ class ProjectPurgeView(LoginRequiredMixin, View):
         if project.id not in {p.id for p in _deleted_projects_qs(request)}:
             raise PermissionDenied('به این پروژه دسترسی نداری')
         name = project.name
+        project._log_user = request.user
         project.delete()   # hard delete — cascade تسک/فاکتور/دسترسی‌ها
         messages.success(request, f'«{name}» برای همیشه حذف شد.')
         return redirect('projects:trash')

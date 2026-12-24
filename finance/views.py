@@ -8,10 +8,11 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Max, Q, Sum
+from django.db.models import Count, Max, Q, Sum
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 from django.views.generic import TemplateView
 
@@ -44,41 +45,32 @@ def _body(request):
         return {}
 
 
-# ── گزارشِ سود و زیان بر اساس بابت (منبعِ واحد) ──────────────────────────────
-def _pnl_by_category(request, start, end):
-    """گزارشِ سود و زیان بر اساس بابتِ غیرحقوقی — منبعِ واحدِ داشبورد و تبِ گزارش.
-    درآمد طبقِ **توگلِ سراسریِ `?income=`** (پیش‌فرض فاکتور) برای همهٔ بابت‌ها یکجا، نه
-    `income_source`ِ هر بابت (که دست‌نخورده می‌ماند و جای دیگری اثر دارد). هزینه همیشه از
-    برداشتِ تراکنش. ستونِ فاکتور و واریز هر دو برمی‌گردند تا هیچ درآمدی پنهان نماند.
-    خروجی: `(cats, cats_total, income_mode)`."""
-    income_mode = 'transaction' if request.GET.get('income') == 'transaction' else 'invoice'
-    tx = Transaction.objects.all()
-    if start and end:
-        tx = tx.filter(date__range=(start, end))
-    il = InvoiceLine.objects.filter(category__isnull=False).select_related('category', 'invoice')
-    if start and end:
-        il = il.filter(invoice__issue_date__range=(start, end))
-    inv_income = {}
-    for li in il:
-        inv_income[li.category_id] = inv_income.get(li.category_id, 0) + int(li.total)
-    cats = []
-    cats_total = {'invoice': 0, 'deposit': 0, 'income': 0, 'expense': 0, 'net': 0}
-    # تفکیک‌ها هم به بابتِ خودشان می‌روند (قبلاً مبلغِ تراکنشِ تفکیک‌شده در هیچ بابتی شمرده نمی‌شد)
-    from .alloc import by_category
-    agg = by_category(tx)
-    for c in Category.objects.filter(is_salary=False):
-        dep, exp = agg.get(c.id, (0, 0))
-        invc = inv_income.get(c.id, 0)
-        income_c = invc if income_mode == 'invoice' else dep
-        net = income_c - exp
-        cats.append({'id': c.id, 'name': c.name, 'color': c.color,
-                     'invoice': invc, 'deposit': dep, 'income': income_c, 'expense': exp, 'net': net})
-        cats_total['invoice'] += invc
-        cats_total['deposit'] += dep
-        cats_total['income'] += income_c
-        cats_total['expense'] += exp
-        cats_total['net'] += net
-    return cats, cats_total, income_mode
+def _pnl_ctx(request, start, end):
+    """گزارشِ سود و زیان (`report.pnl`) از پارامترهای صفحه: `?income=` · `?by=category|project` · `?bank=`."""
+    from .report import pnl
+    g = request.GET
+    return {'pnl': pnl(start, end, 'transaction' if g.get('income') == 'transaction' else 'invoice',
+                       'project' if g.get('by') == 'project' else 'category', [b for b in g.getlist('bank') if b.isdigit()])}
+
+
+@login_required
+@require_finance
+@require_http_methods(['GET'])
+def report_detail(request):
+    """جزئیاتِ زیرِ یک ماه یا یک ردیفِ گزارش (HTMLِ جزئی؛ `finance_quick.js` زیرِ همان ردیف باز می‌کند)."""
+    from .report import detail
+    start, end, _ = optional_range(request)
+    g = request.GET
+    ctx = detail(start, end, g)
+    n = len(ctx['rows'])
+    limit = 1000 if g.get('all') else 60
+    q = g.copy()
+    q['all'] = '1'
+    ctx.update(n=n, more=n - limit if n > limit else 0, more_url=f'{request.path}?{q.urlencode()}')
+    ctx['rows'] = ctx['rows'][:limit]
+    if g.get('month') and not g.get('all'):
+        ctx.update(_pnl_ctx(request, start, end))
+    return render(request, 'finance/_report_detail.html', ctx)
 
 
 # ── صفحات ────────────────────────────────────────────────────────────────
@@ -107,7 +99,7 @@ class FinanceDashboardView(LoginRequiredMixin, FinancePermMixin, DateRangeMixin,
         bank_total = sum(b.balance for b in banks)
 
         # گزارشِ سود و زیان بر اساس بابت — منبعِ واحد (هم اینجا، هم تبِ گزارش/گردش‌حساب).
-        cats, cats_total, income_mode = _pnl_by_category(self.request, start, end)
+        ctx.update(_pnl_ctx(self.request, start, end))
 
         # ── حقوق: هزینه از بخشِ حقوق (تعهد)، «پرداخت‌شده» از تراکنش‌ها ──
         salary_rows = []
@@ -138,8 +130,7 @@ class FinanceDashboardView(LoginRequiredMixin, FinancePermMixin, DateRangeMixin,
         }
         ctx.update({
             'income': income, 'expense': expense, 'net': income - expense,
-            'banks': banks, 'bank_total': bank_total, 'cats': cats, 'cats_total': cats_total,
-            'income_mode': income_mode,
+            'banks': banks, 'bank_total': bank_total,
             'salary_rows': salary_rows, 'salary_total': salary_total,
             # تفکیک‌شده = تخصیص‌یافته (پروژه/بابت در اسپلیت‌هاست)، نه «بدونِ پروژه/بابت»
             'unassigned': tx.filter(project__isnull=True, categories__isnull=True, splits__isnull=True).distinct().count(),
@@ -251,7 +242,17 @@ class BankListView(LoginRequiredMixin, FinancePermMixin, TemplateView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx['banks'] = BankAccount.objects.all()
-        ctx['categories'] = Category.objects.all()
+        # شمارِ استفاده برای پنجرهٔ حذفِ بابت
+        cats = list(Category.objects.all())
+        tx = {c: set() for c in (x.id for x in cats)}
+        for c, t in Transaction.objects.filter(categories__isnull=False).values_list('categories', 'id'):
+            tx.setdefault(c, set()).add(t)
+        for c, t in Transaction.objects.filter(splits__category__isnull=False).values_list('splits__category', 'id'):
+            tx.setdefault(c, set()).add(t)
+        lines = dict(InvoiceLine.objects.filter(category__in=cats).values('category').annotate(n=Count('id')).values_list('category', 'n'))
+        for c in cats:
+            c.n_tx, c.n_lines = len(tx[c.id]), lines.get(c.id, 0)
+        ctx['categories'] = cats
         ctx['page_title'] = 'بانک‌ها'
         return ctx
 
@@ -583,7 +584,7 @@ class LedgerView(LoginRequiredMixin, FinancePermMixin, TemplateView):
 
     - پروژه: فاکتورهای پروژه = برداشت؛ تراکنش‌های پروژه (واریز/برداشت) = واریز/برداشت.
     - بابت: تراکنش‌های آن بابت (واریز/برداشت)؛ اگر بابتِ حقوقِ یک همکار بود، حقوق‌های او
-      در بازه (تاریخِ اولِ ماهِ ثبت) هم به‌عنوان واریز اضافه می‌شود.
+      در بازه (تاریخِ آخرین روزِ ماه) هم به‌عنوان واریز اضافه می‌شود.
     مانده به‌صورت تجمعی (Σواریز − Σبرداشت) در هر ردیف، و جمعِ نهایی در ردیفِ آخر.
     """
 
@@ -596,7 +597,7 @@ class LedgerView(LoginRequiredMixin, FinancePermMixin, TemplateView):
         return [self.template_name]
 
     def get_context_data(self, **kwargs):
-        from core.jalali import format_jalali, j2g
+        from core.jalali import format_jalali, month_end
         ctx = super().get_context_data(**kwargs)
         g = self.request.GET
         # تاریخ اختیاری است — پیش‌فرض کلِ گردشِ حساب (بدونِ فیلترِ بازه)؛ فقط اگر کاربر
@@ -615,14 +616,11 @@ class LedgerView(LoginRequiredMixin, FinancePermMixin, TemplateView):
         ctx['filters'] = g
         ctx['page_title'] = 'گزارش (گردش حساب)'
 
-        # گزارشِ سود و زیان بر اساس بابت (منبعِ واحد) — در حالتِ «بدونِ فیلتر» نمای کلیِ تبِ گزارش.
-        cats, cats_total, income_mode = _pnl_by_category(self.request, start, end)
-        ctx.update({'cats': cats, 'cats_total': cats_total, 'income_mode': income_mode})
-
         # شرطِ طلایی: دقیقاً یکی از پروژه/بابت انتخاب شده باشد
         if bool(project_id) == bool(category_id):
             from .accounts import months_summary
             ctx['months_sum'] = months_summary()
+            ctx.update(_pnl_ctx(self.request, start, end))
             ctx['rows'] = None
             ctx['invalid_filter'] = True
             return ctx
@@ -683,18 +681,18 @@ class LedgerView(LoginRequiredMixin, FinancePermMixin, TemplateView):
                         })
                 else:
                     rows.append({
-                        'date': t.date, 'title': t.description or '—',
+                        'date': t.date, 'title': t.description or '—', 'note': t.note,
                         'kind': 'tx', 'ref_id': t.id,
                         'deposit': t.deposit or 0, 'withdrawal': t.withdrawal or 0,
                         'bank': t.bank_account.name if t.bank_account_id else '',
                         'cat': cat_name,
                     })
-            # بابتِ حقوق → حقوق‌های همکار (تاریخ = اولِ ماهِ ثبت) به‌عنوان واریز؛ اجزای هر
+            # بابتِ حقوق → حقوق‌های همکار (تاریخ = آخرین روزِ ماه) به‌عنوان واریز؛ اجزای هر
             # حقوق به‌صورتِ ردیف‌های فرزند (children) نمایش داده می‌شوند (گزارشِ بااجزا).
             if cat and cat.colleague_id and not is_sal:
                 for p in Payroll.objects.filter(colleague_id=cat.colleague_id).prefetch_related('items'):
                     try:
-                        d = j2g(p.year, p.month, 1)
+                        d = month_end(p.year, p.month)
                     except (ValueError, TypeError):
                         continue
                     if (not start) or (start <= d <= end):
@@ -896,7 +894,7 @@ def category_create(request):
     src = d.get('income_source')
     c = Category.objects.create(
         name=name, color=d.get('color', '#8FA0B8'),
-        is_salary=bool(d.get('is_salary')),
+        is_salary=bool(d.get('is_salary')), kind=d['kind'] if d.get('kind') in dict(Category.KINDS) else Category.WORK,
         income_source=src if src in (Category.INCOME_TX, Category.INCOME_INVOICE) else Category.INCOME_TX,
         order=Category.objects.count())
     return JsonResponse({'id': c.id, 'name': c.name}, status=201)
@@ -908,9 +906,29 @@ def category_create(request):
 def category_edit(request, pk):
     c = get_object_or_404(Category, pk=pk)
     if request.method == 'DELETE':
+        # بابتِ استفاده‌شده بی‌صدا از تراکنش‌ها پاک می‌شد؛ حالا اول باید جایگزین انتخاب شود
+        from .models import TransactionSplit, TxLog
+        from .txlog import track
+        tx = Transaction.objects.filter(Q(categories=c) | Q(splits__category=c)).distinct()
+        lines = InvoiceLine.objects.filter(category=c)
+        used = {'tx': tx.count(), 'lines': lines.count()}
+        target = Category.objects.filter(pk=_body(request).get('move_to') or 0).exclude(pk=c.pk).first()
+        if any(used.values()) and not target:
+            return JsonResponse({'detail': f'«{c.name}» روی {used["tx"]} تراکنش و {used["lines"]} ردیفِ فاکتور نشسته؛ اول بگو به کدام بابت منتقل شوند.',
+                                 'used': used}, status=409)
+        if target:
+            with track(list(tx.values_list('id', flat=True)), TxLog.CATEGORY, request.user, f'{c.name} → {target.name}'):
+                for t in Transaction.objects.filter(categories=c):
+                    t.categories.add(target)
+                    t.categories.remove(c)
+                TransactionSplit.objects.filter(category=c).update(category=target)
+                lines.update(category=target)
+        c._log_user = request.user
         c.delete()
-        return JsonResponse({'ok': True})
+        return JsonResponse({'ok': True, 'moved': used})
     d = _body(request)
+    if d.get('kind') in dict(Category.KINDS):
+        c.kind = d['kind']
     if d.get('name'):
         c.name = d['name'].strip()
     if 'color' in d:
@@ -931,17 +949,24 @@ def category_edit(request, pk):
 def tx_edit(request, pk):
     t = get_object_or_404(Transaction, pk=pk)
     d = _body(request)
-    if 'project' in d:
-        t.project_id = d['project'] or None
-    if 'note' in d:
-        t.note = d['note']
-    t.save(update_fields=['project', 'note', 'updated_at'])
-    # بابتِ چندانتخابی (لیستِ id)؛ سازگاری با کلیدِ قدیمیِ تکیِ `category`
-    if 'categories' in d:
-        ids = [int(x) for x in (d.get('categories') or []) if x]
-        t.categories.set(Category.objects.filter(id__in=ids))
-    elif 'category' in d:
-        t.categories.set([int(d['category'])] if d['category'] else [])
+    from .models import TxLog
+    from .txlog import track
+    with track([t], TxLog.EDIT, request.user):
+        # فقط فیلدِ فرستاده‌شده ذخیره می‌شود؛ وگرنه دو ویرایشِ هم‌زمان مقدارِ هم را برمی‌گرداندند
+        fields = ['updated_at']
+        if 'project' in d:
+            t.project_id = d['project'] or None
+            fields.append('project')
+        if 'note' in d:
+            t.note = d['note']
+            fields.append('note')
+        t.save(update_fields=fields)
+        # بابتِ چندانتخابی (لیستِ id)؛ سازگاری با کلیدِ قدیمیِ تکیِ `category`
+        if 'categories' in d:
+            ids = [int(x) for x in (d.get('categories') or []) if x]
+            t.categories.set(Category.objects.filter(id__in=ids))
+        elif 'category' in d:
+            t.categories.set([int(d['category'])] if d['category'] else [])
 
     # هشدارِ نرم (بدونِ بلاک) اگر این نسبت‌دهی ناسازگاریِ حسابداری ساخت
     warning = _tx_anomaly_warning(t)
@@ -954,6 +979,7 @@ def tx_edit(request, pk):
 def tx_info(request, pk):
     """یک تراکنش + گزینه‌های پروژه/بابت — برای پنجرهٔ ویرایشِ سریع (`finance_quick.js`) از هر گزارشی."""
     t = get_object_or_404(Transaction.objects.select_related('bank_account', 'project'), pk=pk)
+    from .txlog import describe
     splits = list(t.splits.select_related('project'))
     projects = dict(Project.objects.filter(status=Project.ACTIVE, personal_owner__isnull=True).values_list('id', 'name'))
     for p in [t.project, *(s.project for s in splits)]:   # پروژهٔ غیرفعالِ فعلی هم باید در فهرست بماند
@@ -964,6 +990,8 @@ def tx_info(request, pk):
         'amount': int((t.deposit or 0) + (t.withdrawal or 0)), 'dir': 'in' if t.deposit else 'out',
         'project': t.project_id, 'categories': [c.id for c in t.categories.all()], 'note': t.note,
         'splits': [{'amount': int(s.amount), 'project': s.project_id, 'category': s.category_id, 'note': s.note} for s in splits],
+        'logs': [{'who': str(x.user) if x.user else 'سیستم', 'when': f'{format_jalali(timezone.localtime(x.created_at).date())} {timezone.localtime(x.created_at):%H:%M}',
+                  'action': x.get_action_display(), 'detail': x.detail, 'changes': describe(x)} for x in t.logs.select_related('user')[:10]],
         'opts': {'projects': [{'id': i, 'name': n} for i, n in projects.items()],
                  'categories': [{'id': c.id, 'name': c.name} for c in Category.objects.all()]},
     })
@@ -1030,14 +1058,78 @@ def tx_split(request, pk):
     split_sum = sum(abs(int(a)) for a, _ in incoming)
     if tx_total and split_sum > tx_total:
         return JsonResponse({'detail': 'جمعِ تفکیک‌ها از مبلغِ اصلیِ تراکنش بیشتر است.'}, status=400)
-    t.splits.all().delete()
-    for i, (amt, s) in enumerate(incoming):
-        TransactionSplit.objects.create(
-            transaction=t, amount=amt, order=i,
-            project_id=s.get('project') or None, category_id=s.get('category') or None,
-            note=(s.get('note') or '').strip())
+    from .models import TxLog
+    from .txlog import track
+    with track([t], TxLog.SPLIT, request.user):
+        t.splits.all().delete()
+        for i, (amt, s) in enumerate(incoming):
+            TransactionSplit.objects.create(
+                transaction=t, amount=amt, order=i,
+                project_id=s.get('project') or None, category_id=s.get('category') or None,
+                note=(s.get('note') or '').strip()[:255])
     remaining = tx_total - split_sum if tx_total else 0
     return JsonResponse({'ok': True, 'count': t.splits.count(), 'remaining': remaining, 'tx_total': tx_total})
+
+
+class TxHistoryView(LoginRequiredMixin, FinancePermMixin, TemplateView):
+    """تاریخچهٔ تغییرِ تراکنش‌ها، دسته‌دسته (هر ذخیره = یک دسته) با دکمهٔ «برگردان»."""
+    template_name = 'finance/history.html'
+
+    def get_context_data(self, **kwargs):
+        from .models import TxLog
+        from .txlog import describe
+        ctx = super().get_context_data(**kwargs)
+        qs = TxLog.objects.all()
+        kind = self.request.GET.get('kind') or ''
+        if kind == 'emptied':
+            qs = qs.filter(emptied=True)
+        elif kind in dict(TxLog.ACTIONS):
+            qs = qs.filter(action=kind)
+        page = Paginator(qs.values('group').annotate(last=Max('id')).order_by('-last'), 40).get_page(self.request.GET.get('page'))
+        order = [g['group'] for g in page]
+        groups = {}
+        for x in TxLog.objects.filter(group__in=order).select_related('user', 'transaction__bank_account'):
+            g = groups.setdefault(x.group, {'id': x.group, 'head': x, 'rows': [], 'n': 0, 'emptied': 0})
+            g['n'] += 1
+            g['emptied'] += x.emptied
+            if len(g['rows']) < 5:
+                g['rows'].append({'t': x.transaction, 'changes': describe(x)})
+        for g in groups.values():
+            g['more'] = g['n'] - len(g['rows'])
+        ctx.update(groups=[groups[k] for k in order if k in groups], page_obj=page, kind=kind,
+                   kinds=[('', 'همه'), ('emptied', 'خالی‌شده‌ها')] + TxLog.ACTIONS, page_title='تاریخچهٔ تراکنش‌ها')
+        return ctx
+
+
+@login_required
+@require_finance
+@require_http_methods(['POST'])
+def tx_restore(request):
+    """بدنه: `{group}` = برگرداندنِ یک دستهٔ تاریخچه · `{lost: [txid…]|"all"}` = برگرداندنِ تراکنش‌های
+    خالی‌شده از روی ردِ ثبت‌شده (`txlog.lost`؛ فقط آن‌هایی که مقدارشان معلوم است)."""
+    from .models import TxLog
+    from .txlog import lost, restore, track
+    d = _body(request)
+    if d.get('group'):
+        logs = TxLog.objects.filter(group=d['group']).select_related('transaction')
+        if not logs:
+            return JsonResponse({'detail': 'پیدا نشد'}, status=404)
+        done, skipped, gone = restore(logs, request.user)
+        return JsonResponse({'ok': True, 'done': done, 'skipped': skipped, 'gone': gone})
+    want, done = d.get('lost'), 0
+    for r in lost():
+        t, fix = r['tx'], r['fix']
+        if not fix or not (want == 'all' or t.id in (want or [])):
+            continue
+        if 'log' in fix:
+            done += restore(TxLog.objects.filter(pk=fix['log']).select_related('transaction'), request.user)[0]
+        else:
+            with track([t], TxLog.RESTORE, request.user, 'از پیشنهادِ تأییدشده'):
+                if fix['project']:
+                    Transaction.objects.filter(pk=t.pk).update(project_id=fix['project'])
+                t.categories.add(*fix['categories'])
+            done += 1
+    return JsonResponse({'ok': True, 'done': done})
 
 
 def _tx_anomaly_warning(t):
@@ -1061,22 +1153,24 @@ def tx_bulk(request):
     d = _body(request)
     ids = d.get('ids', [])
     action = d.get('action')
+    from .models import TxLog
+    from .txlog import track
     qs = Transaction.objects.filter(id__in=ids)
-    if action == 'set_project':
-        qs.update(project_id=d.get('project') or None)
-    elif action == 'set_category':
-        # بابتِ چندانتخابی: به همه‌ی انتخاب‌شده‌ها بابت را **اضافه** می‌کند (نه جایگزین)
-        cat = d.get('category')
-        if cat:
-            for t in qs:
-                t.categories.add(int(cat))
-    elif action == 'clear_categories':
-        for t in qs:
-            t.categories.clear()
-    elif action == 'set_note':
-        qs.update(note=d.get('note', ''))
-    elif action == 'delete':
+    if action == 'delete':
         qs.delete()
+    elif action in ('set_project', 'set_category', 'clear_categories', 'set_note'):
+        with track(list(qs.values_list('id', flat=True)), TxLog.BULK, request.user):
+            if action == 'set_project':
+                qs.update(project_id=d.get('project') or None)
+            elif action == 'set_note':
+                qs.update(note=d.get('note', ''))
+            else:
+                # بابتِ چندانتخابی: به همه‌ی انتخاب‌شده‌ها بابت را **اضافه** می‌کند (نه جایگزین)
+                for t in qs:
+                    if action == 'clear_categories':
+                        t.categories.clear()
+                    elif d.get('category'):
+                        t.categories.add(int(d['category']))
     else:
         return JsonResponse({'detail': 'action نامعتبر'}, status=400)
     return JsonResponse({'ok': True, 'count': len(ids)})

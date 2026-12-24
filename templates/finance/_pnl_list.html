@@ -1,0 +1,11 @@
+{% load seo_extras %}<div class="rp-list rp-{{ tone }}">
+  <h4>{{ title }}</h4>
+  {% for r in rows %}
+    {% if forloop.counter == 9 %}<details class="rp-more"><summary>{{ rows|length|add:"-8"|fa_digits }} موردِ دیگر</summary>{% endif %}
+    <div class="rp-row" data-rp="{{ r.url }}" data-key="{{ tone }}-{{ r.key }}" role="button" tabindex="0" aria-expanded="false">
+      <span class="rp-n">{{ r.name }}</span><span class="rp-a">{{ r.amount|money }}</span><span class="rp-p">{{ r.pct|fa_digits }}٪</span>
+      <span class="rp-bar"><i style="width:{{ r.bar }}%"></i></span>
+    </div>
+    {% if forloop.last and forloop.counter > 8 %}</details>{% endif %}
+  {% empty %}<p class="fx-note">در این بازه چیزی نیست.</p>{% endfor %}
+</div>

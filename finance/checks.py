@@ -78,6 +78,19 @@ def run_checks():
                      int((s['d'] or 0) + (s['w'] or 0)), url=tx_url + '?unassigned=1', label='مشخص کردن')]
         group('unassigned', 'تراکنش‌های نامشخص', '', 'warn', rows)
 
+    # ۲ب) خالی‌هایی که ردِ پر بودنشان هست
+    from .txlog import lost
+    rows = []
+    for r in lost():
+        t = r['tx']
+        x = _row(f'{format_jalali(t.date)} · {t.bank_account.name} · {(t.note or t.description or "—")[:80]}', r['why'],
+                 int((t.deposit or 0) + (t.withdrawal or 0)), tx=t.id)
+        x['fix'] = bool(r['fix'])
+        rows.append(x)
+    rows.sort(key=lambda r: not r['fix'])
+    group('lost', 'تراکنش‌هایی که قبلاً پر بوده‌اند و الان خالی‌اند',
+          'آن‌هایی که مقدارِ قبلی‌شان ثبت شده با یک دکمه برمی‌گردند؛ بقیه را باید دستی مشخص کنی.', 'bad', rows)
+
     # ۳) تفکیک‌های ناقص
     rows = []
     for t in Transaction.objects.filter(splits__isnull=False).distinct().prefetch_related('splits'):

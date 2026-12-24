@@ -3,7 +3,7 @@
 هیچ تاریخی در دیتابیس شمسی نیست؛ این توابع صرفاً برای نمایش و پارس ورودی
 کاربر به کار می‌روند.
 """
-from datetime import date
+from datetime import date, timedelta
 
 import jdatetime
 
@@ -37,6 +37,11 @@ def g2j(gregorian: date) -> jdatetime.date:
 def j2g(year: int, month: int, day: int) -> date:
     """شمسی → میلادی."""
     return jdatetime.date(year, month, day).togregorian()
+
+
+def month_end(year: int, month: int) -> date:
+    """آخرین روزِ ماهِ شمسی (۲۹/۳۰/۳۱) به میلادی."""
+    return j2g(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1)
 
 
 def format_jalali(gregorian, fmt: str = '%Y/%m/%d', fa_digits: bool = False) -> str:

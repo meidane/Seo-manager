@@ -59,6 +59,10 @@ class Category(models.Model):
     # درآمدِ این بابت در داشبورد از کجا خوانده شود (هزینه همیشه از تراکنش‌هاست)
     income_source = models.CharField('منبعِ درآمد', max_length=12,
                                      choices=INCOME_CHOICES, default=INCOME_TX)
+    # نوعِ بابت برای سود و زیان: فقط «کاری» وارد سود می‌شود؛ شخصی و جابه‌جایی جدا نشان داده می‌شوند
+    WORK, PERSONAL, MOVE = 'work', 'personal', 'move'
+    KINDS = [(WORK, 'کاری'), (PERSONAL, 'شخصی'), (MOVE, 'جابه‌جایی و سرمایه')]
+    kind = models.CharField('نوع', max_length=10, choices=KINDS, default=WORK)
     # بابتِ حقوقِ یک همکارِ مشخص (خودکار ساخته می‌شود؛ برای محاسبه‌ی مانده‌ی حساب با او)
     colleague = models.ForeignKey('colleagues.Colleague', verbose_name='همکار (حقوق)', on_delete=models.SET_NULL, null=True, blank=True, related_name='salary_categories')
     order = models.PositiveIntegerField('ترتیب', default=0)
@@ -188,6 +192,31 @@ class TransactionSplit(models.Model):
 
     def __str__(self):
         return f'{self.transaction_id} — {self.amount}'
+
+
+class TxLog(models.Model):
+    """تاریخچهٔ سبکِ تراکنش: چه کسی، کی، چه چیزی را از چه به چه عوض کرد. نوشتن/برگرداندن فقط از `finance/txlog.py`."""
+    EDIT, BULK, SPLIT, SUGGEST, CATEGORY, PROJECT, RESTORE = 'edit', 'bulk', 'split', 'suggest', 'category', 'project', 'restore'
+    ACTIONS = [(EDIT, 'ویرایش'), (BULK, 'ویرایشِ گروهی'), (SPLIT, 'تفکیک'), (SUGGEST, 'تأییدِ پیشنهاد'),
+               (CATEGORY, 'حذفِ بابت'), (PROJECT, 'حذفِ پروژه'), (RESTORE, 'برگرداندن')]
+    transaction = models.ForeignKey(Transaction, on_delete=models.CASCADE, related_name='logs')
+    group = models.CharField('دسته', max_length=32, db_index=True)
+    action = models.CharField('کار', max_length=10, choices=ACTIONS)
+    detail = models.CharField('جزئیات', max_length=200, blank=True)
+    before = models.JSONField(default=dict)
+    after = models.JSONField(default=dict)
+    emptied = models.BooleanField('خالی شد', default=False)
+    user = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    organization = models.ForeignKey('accounts.Organization', verbose_name='سازمان', on_delete=models.CASCADE, null=True, blank=True, related_name='+')
+    objects = TenantManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        verbose_name = 'تاریخچهٔ تراکنش'
+        ordering = ['-id']
+        base_manager_name = 'all_objects'
 
 
 class Invoice(TimeStampedModel):

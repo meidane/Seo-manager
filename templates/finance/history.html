@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load seo_extras %}
+{% block title %}تاریخچهٔ تراکنش‌ها{% endblock %}
+{% block content %}
+  <div class="page-h"><h1>تاریخچهٔ تراکنش‌ها</h1></div>
+  {% include "finance/_nav.html" %}
+  <div class="hx-kinds">{% for k, l in kinds %}<a class="chip{% if k == kind %} on{% endif %}" href="?kind={{ k }}">{{ l }}</a>{% endfor %}</div>
+  <div data-fin-live>
+  {% for g in groups %}
+    <section class="card glass hx">
+      <div class="hx-h"><div><b>{{ g.head.get_action_display }}{% if g.head.detail %}: {{ g.head.detail }}{% endif %}</b>
+        <small>{{ g.head.user|default:"سیستم" }} · {{ g.head.created_at|timeago }} · {{ g.n|fa_digits }} تراکنش{% if g.emptied %} · <i class="wd">{{ g.emptied|fa_digits }} تا خالی شد</i>{% endif %}</small></div>
+        <button type="button" class="btn btn-sm" data-tx-restore="{{ g.id }}" data-n="{{ g.n }}">برگردان</button></div>
+      {% for r in g.rows %}<button type="button" class="hx-r" data-tx-edit="{{ r.t.id }}">
+        <span>{{ r.t.date|jalali }} · {{ r.t.bank_account.name }} · {{ r.t.deposit|add:r.t.withdrawal|money }}</span>
+        {% for c in r.changes %}<small>{{ c.label }}: <s>{{ c.old }}</s> ← {{ c.new }}</small>{% endfor %}</button>{% endfor %}
+      {% if g.more %}<p class="fx-foot">و {{ g.more|fa_digits }} تراکنشِ دیگر</p>{% endif %}
+    </section>
+  {% empty %}<section class="card glass"><div class="empty"><h4>هنوز تغییری ثبت نشده</h4><p>از این به بعد هر تغییرِ پروژه، بابت، توضیح و تفکیک این‌جا می‌ماند و قابلِ برگشت است.</p></div></section>{% endfor %}
+  </div>
+  {% include "components/_pagination.html" %}
+{% endblock %}

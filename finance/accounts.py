@@ -153,9 +153,7 @@ def project_accounts(project_ids=None, start=None, end=None):
 # ───────────── ماه به ماه ─────────────
 def months_summary(limit=12):
     """آخرین `limit` ماهِ شمسیِ دارای گردش (جدید → قدیم): فاکتورشده، دریافتی پروژه‌ها، حقوقِ پرداختی، کلِ واریز/برداشت."""
-    from datetime import timedelta
-
-    from core.jalali import MONTH_NAMES, g2j, j2g
+    from core.jalali import MONTH_NAMES, g2j, j2g, month_end
 
     from .alloc import shares
     sal = set(Category.objects.filter(is_salary=True).values_list('id', flat=True))
@@ -178,7 +176,6 @@ def months_summary(limit=12):
     out = []
     for (y, m) in sorted(g, reverse=True)[:limit]:
         v = g[(y, m)]
-        nxt = j2g(y + (m == 12), m % 12 + 1, 1)
         out.append(dict(v, year=y, month=m, name=MONTH_NAMES[m - 1], net=v['in'] - v['out'],
-                        start=j2g(y, m, 1), end=nxt - timedelta(days=1)))
+                        start=j2g(y, m, 1), end=month_end(y, m)))
     return out

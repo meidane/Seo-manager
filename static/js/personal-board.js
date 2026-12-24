@@ -3,7 +3,8 @@
      day    = امروز، ساعت‌به‌ساعت (planned_date + planned_time + estimate_minutes): کار را روی یک ساعت بینداز،
               لبهٔ پایینِ بلوک را بکش تا مدتش عوض شود، ‹ › برای برنامه‌ریزیِ روزهای دیگر.
      doing  = در حال انجام (status=doing) · todo = برای انجام (personal_lane خالی)
-     late   = عقب‌افتاده (برای انجام/آینده/سفارشی با تاریخِ گذشته) — فقط مبدأ؛ چیزی رویش نمی‌افتد
+     کارِ مانده از روزهای قبل (برای انجام/آینده/سفارشی با تاریخِ گذشته) ستونِ جدا ندارد: گروهِ قرمزِ کوچک بالای
+     «در حال انجام» است (laneOf='late')؛ فقط مبدأِ درگ است. اگر «در حال انجام» پنهان باشد بالای «برای انجام» می‌آید.
      future = آینده · idea = ایده · c<id> = ستون‌های سفارشیِ خودِ کاربر (PersonalColumn؛ «＋ ستون جدید»)
    کارِ امروز فقط در ستونِ «امروز» است (تکراری نمی‌شود)، جز «در حال انجام».
    کلیک روی کارت/بلوک = مودالِ اصلیِ تسک (openTask)؛ چک‌باکس = همان .st-check سراسریِ tasks.js.
@@ -54,7 +55,6 @@
     { k: 'day', label: 'امروز', color: 'primary' },
     { k: 'doing', label: 'در حال انجام', color: 'info' },
     { k: 'todo', label: 'برای انجام', color: 'success' },
-    { k: 'late', label: 'عقب‌افتاده', color: 'danger' },
     { k: 'future', label: 'آینده', color: 'violet' },
     { k: 'idea', label: 'ایده', color: 'pink' },
   ];
@@ -101,14 +101,24 @@
   // آواتارِ پروژه کنارِ تیک (لوگو یا حرفِ اول با رنگِ پروژه)؛ پروژهٔ شخصی آواتار ندارد
   const pav = (t) => (t.project_name ? `<span class="pk-pav" style="--pc:${pc(t)}" title="${esc(t.project_name)}">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : esc(t.project_name.trim().charAt(0))}</span>` : '');
   const starsTag = (n) => (n ? `<span class="pk-stars" title="اولویت ${fa(n)} از ۵">${icon('star-solid').repeat(n)}</span>` : '');
-  function cardHtml(t, inDay = false) {   // inDay: داخلِ ستونِ «امروز» برچسبِ «امروز» زائد است
+  function cardHtml(t, inDay = false, past = false) {   // inDay: داخلِ ستونِ «امروز» برچسبِ «امروز» زائد است
     if (t.done) return doneHtml(t);
     const meta = [];
+    if (past) meta.push(`<span class="pk-m is-bad" title="تاریخِ برنامه‌ریزی‌شده">${esc(fmt(t.date, { day: 'numeric', month: 'long' }))} · ${ago(t.date)}</span>`);
     if (t.stars) meta.push(starsTag(t.stars));
     if (t.late) meta.push(`<span class="pk-m is-bad">${icon('alarm')}مهلت گذشته</span>`);
     return `<article class="pk-card${t.stars ? ' s' + t.stars : ''}" data-id="${t.id}" draggable="true" style="--pc:${pc(t)}">${check(t)}${pav(t)}
       <div class="pk-body"><div class="pk-title">${esc(t.title)}</div>${meta.length ? `<div class="pk-meta">${meta.join('')}</div>` : ''}</div></article>`;
   }
+
+  let pastOpen = false;
+  function pastHtml(list) {   // مانده از روزهای قبل: برنامه‌ریزی شده بود ولی انجام نشد؛ بیشتر از ۵ تا جمع می‌شود
+    if (!list.length) return '';
+    const one = (t) => cardHtml(t, false, true), rest = list.slice(5);
+    return `<div class="pk-overdue"><h5><span>مانده از روزهای قبل</span><span>${fa(list.length)}</span></h5>${list.slice(0, 5).map(one).join('')}${rest.length
+      ? `<details data-past${pastOpen ? ' open' : ''}><summary>${fa(rest.length)} کارِ دیگر</summary>${rest.map(one).join('')}</details>` : ''}</div>`;
+  }
+  const ago = (iso) => { const n = Math.round((new Date(T() + 'T12:00:00Z') - new Date(iso + 'T12:00:00Z')) / 864e5); return n === 1 ? 'دیروز' : `${fa(n)} روز پیش`; };
 
   function doneHtml(t) {   // «انجام‌شده»: خطِ نازک روی عنوان، فقط پروژه + روزِ انجام؛ درگ‌نشدنی (تیک = برگرداندن)
     const meta = [];
@@ -119,7 +129,7 @@
 
   // ── افزودنِ درونِ ستون ──
   function addHtml(k) {
-    if (k === 'late' || k === 'done') return '';
+    if (k === 'done') return '';
     if (addCol !== k) return `<button type="button" class="pk-addbtn" data-add="${k}">${icon('plus')} کار جدید</button>`;
     const ph = k === 'day' ? `کار برای ساعتِ ${fa(clock(addAt ?? nextFree() ?? 540))}…` : 'عنوانِ کار… (Enter)';
     return `<form class="pk-addf" data-addf="${k}" autocomplete="off">
@@ -179,18 +189,22 @@
     if (!data) return;
     const list = visible(), all = cols();
     const groups = Object.fromEntries(all.map((c) => [c.k, []]));
+    const past = [], pastIn = all.some((c) => c.k === 'doing') ? 'doing' : 'todo';
     list.forEach((t) => {
       const l = laneOf(t);
       if (l !== 'doing' && t.date === T()) return;
+      if (l === 'late') return past.push(t);
       (groups[l] || groups.todo).push(t);
     });
     Object.entries(groups).forEach(([k, g]) => { if (k === 'todo' || k === 'doing') groups[k] = byPriority(g); else if (k !== 'done') g.sort(byOrder); });
+    past.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : byOrder(a, b)));   // تازه‌ترین جامانده بالا
+    const total = (k) => groups[k].length + (k === pastIn ? past.length : 0);
     groups.day = list.filter((t) => t.date === day);
     groups.done = visible(data.done || []);   // سرور مرتب کرده: آخرین انجام‌شده اول
     $('[data-pk-count]').textContent = fa(list.length);
     if (!all.some((c) => c.k === active)) active = 'day';
 
-    $('[data-pk-tabs]').innerHTML = all.map((c) => `<button type="button" data-tab="${c.k}" class="${c.k === active ? 'on' : ''}" style="--c:var(--${c.color})">${esc(c.label)}<span>${fa(groups[c.k].length)}</span></button>`).join('')
+    $('[data-pk-tabs]').innerHTML = all.map((c) => `<button type="button" data-tab="${c.k}" class="${c.k === active ? 'on' : ''}" style="--c:var(--${c.color})">${esc(c.label)}<span>${fa(total(c.k))}</span></button>`).join('')
       + `<button type="button" class="pk-tab-add" data-col-new title="ستون جدید">${icon('plus')}</button>`;
     const box = $('[data-pk-cols]');
     const keep = box.querySelector('.pk-day-scroll')?.scrollTop;
@@ -199,10 +213,10 @@
     box.innerHTML = all.map((c) => {
       const on = c.k === active ? ' on' : '';
       const head = c.k === 'day' ? dayHead(list)
-        : `<header class="pk-col-h"><b>${esc(c.label)}</b><span class="pk-count">${fa(groups[c.k].length)}</span>
+        : `<header class="pk-col-h"><b>${esc(c.label)}</b><span class="pk-count">${fa(total(c.k))}</span>
            ${c.k !== 'done' ? `<button type="button" class="pk-col-menu" data-col-edit="${c.k}" title="ویرایش / جابه‌جاییِ ستون">${icon('more')}</button>` : ''}</header>`;
       const body = c.k === 'day' ? dayBody(list)
-        : `<div class="pk-list">${groups[c.k].map((t) => cardHtml(t)).join('') || '<p class="pk-empty">خالی</p>'}</div>`;
+        : (c.k === pastIn ? pastHtml(past) : '') + `<div class="pk-list">${groups[c.k].map((t) => cardHtml(t)).join('') || (c.k === pastIn && past.length ? '' : '<p class="pk-empty">خالی</p>')}</div>`;
       return `<section class="pk-col pk-col-${c.custom ? 'custom' : c.k}${on}" data-col="${c.k}" style="--c:var(--${c.color})">${head}${addHtml(c.k)}${body}</section>`;
     }).join('') + `<button type="button" class="pk-col-new" data-col-new>${icon('plus')} ستون جدید</button>`;
     const sc = box.querySelector('.pk-day-scroll');
@@ -253,10 +267,6 @@
   }
   function dropOnLane(t, lane) {
     if (laneOf(t) === lane && t.date !== T()) return;
-    if (lane === 'late') {   // «عقب‌افتاده» = تاریخِ گذشته: تاریخِ گذشتهٔ خودش می‌ماند، وگرنه دیروز
-      const y = new Date(T() + 'T12:00:00'); y.setDate(y.getDate() - 1);
-      return patch(t, t.date && t.date < T() ? { lane: 'todo' } : { lane: 'todo', date: y.toISOString().slice(0, 10) });
-    }
     const f = { lane };
     if (t.date && t.date <= T() && !t.recurring) f.date = null;   // وگرنه دوباره «عقب‌افتاده»/امروزی می‌شود
     patch(t, f);
@@ -496,13 +506,14 @@
     const top = $('.pk-tl').getBoundingClientRect().top;
     return Math.max(0, Math.min(1440 - SNAP, Math.floor(minAt(e.clientY - grabY - top) / SNAP) * SNAP));
   };
+  root.addEventListener('toggle', (e) => { if (e.target.matches('[data-past]')) pastOpen = e.target.open; }, true);
   root.addEventListener('dragover', (e) => {
     if (!drag) return;
     const col = e.target.closest('[data-col]'); if (!col) return;
     e.preventDefault();
     root.querySelectorAll('.pk-col.is-over').forEach((x) => x !== col && x.classList.remove('is-over'));
     col.classList.add('is-over');
-    const lst = e.target.closest('.pk-loose') || (col.dataset.col !== 'day' && col.dataset.col !== 'done' && col.dataset.col !== 'late' && col.querySelector('.pk-list'));
+    const lst = e.target.closest('.pk-loose') || (col.dataset.col !== 'day' && col.dataset.col !== 'done' && col.querySelector('.pk-list'));
     if (lst) dropLine(lst, e.clientY); else hideLine();
     if (col.dataset.col === 'day' && !e.target.closest('.pk-loose')) {
       const m = fitAt(slotAt(e), dur(drag), drag.id), tl = $('.pk-tl');
@@ -540,7 +551,7 @@
     } else if (k === 'done') markDone(t);
     else {
       dropOnLane(t, k);
-      if (ids && k !== 'late') saveOrder(ids);   // «عقب‌افتاده» ترتیبِ تاریخی دارد
+      if (ids) saveOrder(ids);
     }
   });
 

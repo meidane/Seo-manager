@@ -1,0 +1,17 @@
+{% load seo_extras %}
+<div class="rp-sum">
+  <div><span>درآمد</span><b class="dep">{{ pnl.income|money }}</b><small>{% if pnl.income_mode == 'invoice' %}فاکتورها{% if pnl.direct %} + {{ pnl.direct|money }} واریزِ بی‌فاکتور{% endif %}{% else %}پولِ واریز شده{% endif %}</small></div>
+  <div><span>هزینه</span><b class="wd">{{ pnl.expense|money }}</b><small>برداشت‌های کاری و حقوق</small></div>
+  <div><span>{% if pnl.net < 0 %}زیان{% else %}سود{% endif %}</span><b class="{% if pnl.net < 0 %}wd{% else %}dep{% endif %}">{{ pnl.net|money }}</b><small>{% if pnl.margin != None and pnl.net >= 0 %}{{ pnl.margin|fa_digits }}٪ از درآمد{% else %}درآمد منهای هزینه{% endif %}</small></div>
+</div>
+<div class="rp-cols">
+  {% include "finance/_pnl_list.html" with title="از کجا آمده" rows=pnl.in_rows tone="in" %}
+  {% include "finance/_pnl_list.html" with title="کجا خرج شده" rows=pnl.out_rows tone="out" %}
+</div>
+{% if pnl.side %}
+<div class="rp-side"><h4>بیرون از سود و زیان</h4>
+  {% for s in pnl.side %}<div class="rp-row rp-s" data-rp="{{ s.url }}" data-key="side-{{ s.key }}" role="button" tabindex="0" aria-expanded="false">
+    <b>{{ s.name }}</b><span>واریز <i class="dep">{{ s.in|money }}</i></span><span>برداشت <i class="wd">{{ s.out|money }}</i></span>
+    {% if s.key == 'none' %}<a class="btn btn-sm" href="{% url 'finance:transactions' %}?unassigned=1">مشخص کردن</a>{% endif %}</div>{% endfor %}
+</div>
+{% endif %}

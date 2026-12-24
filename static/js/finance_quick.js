@@ -16,6 +16,7 @@
     if (from && from.isConnected && window.ProjectLedger) return window.ProjectLedger.reload(from);
     const live = document.querySelector('[data-fin-live]');
     if (!live) {
+      rpOpen = [...document.querySelectorAll('[data-rp].open')].map(r => r.dataset.rp);
       if (document.querySelector('[data-range-scope]') && App.rangeReload) return App.rangeReload(location.href);
       return location.reload();
     }
@@ -51,6 +52,48 @@
     } catch (_) { tr.firstElementChild.innerHTML = '<div class="fx-empty">بارگذاری نشد. دوباره امتحان کن.</div>'; }
   }
 
+  // ── گزارش: هر `[data-rp=url]` (ماه، ردیفِ بابت/پروژه، گروهِ بیرون از سود) جزئیاتش را درست زیرِ خودش باز می‌کند ──
+  const rpNext = r => (r.nextElementSibling && r.nextElementSibling.classList.contains('rp-exp') ? r.nextElementSibling : null);
+  async function rpToggle(row) {
+    const open = rpNext(row);
+    if (open) { open.remove(); row.classList.remove('open'); row.setAttribute('aria-expanded', 'false'); return; }
+    const isTr = row.tagName === 'TR', box = document.createElement(isTr ? 'tr' : 'div');
+    box.className = 'rp-exp';
+    if (isTr) box.innerHTML = '<td colspan="' + row.cells.length + '"></td>';
+    const body = isTr ? box.firstElementChild : box;
+    body.innerHTML = '<div class="fx-empty">در حال بارگذاری…</div>';
+    row.after(box); row.classList.add('open'); row.setAttribute('aria-expanded', 'true');
+    await rpLoad(body, row.dataset.rp);
+  }
+  async function rpLoad(body, url) {
+    try {
+      const r = await fetch(url, { credentials: 'same-origin' });
+      if (!r.ok) throw 0;
+      body.innerHTML = await r.text();
+    } catch (_) { body.innerHTML = '<div class="fx-empty">بارگذاری نشد. دوباره امتحان کن.</div>'; }
+  }
+  // بعد از ویرایشِ یک تراکنش کلِ گزارش تازه می‌شود؛ ردیف‌های باز دوباره باز شوند
+  let rpOpen = null;
+  document.addEventListener('range:swapped', async () => {
+    const urls = rpOpen; rpOpen = null;
+    for (const u of urls || []) {
+      const r = [...document.querySelectorAll('[data-rp]')].find(x => x.dataset.rp === u && !x.classList.contains('open'));
+      if (r) { const m = r.closest('details'); if (m) m.open = true; await rpToggle(r); }
+    }
+  });
+
+  // ── دراپ‌داونِ چندانتخابیِ فیلترها: خودِ دکمه نامِ انتخاب‌ها را نشان می‌دهد ──
+  function msLabel(ms) {
+    const btn = ms.querySelector('[data-ms]'); if (!btn) return;
+    const names = [...ms.querySelectorAll('.ms-opt input:checked')].map(i => i.closest('.ms-opt').textContent.trim());
+    btn.querySelector('.ms-lb').textContent = !names.length ? btn.dataset.ms : names.length < 3 ? names.join('، ') : names[0] + ' +' + (names.length - 1).toLocaleString('fa');
+    btn.title = names.join('، '); btn.classList.toggle('on', names.length > 0);
+  }
+  const msAll = () => document.querySelectorAll('.ms').forEach(msLabel);
+  document.addEventListener('change', e => { const m = e.target.closest('.ms'); if (m) msLabel(m); });
+  document.addEventListener('click', e => { if (e.target.closest('.ms-foot')) setTimeout(msAll); });
+  msAll();
+
   // ── فیلترِ سمتِ مرورگر ──
   function filter(live) {
     const q = (live.querySelector('[data-fx-search]') || {}).value || '', on = live.querySelector('[data-fx-state].on');
@@ -84,7 +127,7 @@
       '<div data-single><div class="field"><label>پروژه</label><select class="rich-select" data-p>' + options(t.opts.projects, t.project, 'بدون پروژه') + '</select><div class="fx-rec" data-rec="p"></div></div>' +
       '<div class="field"><label>بابت</label><div class="fx-cats" data-cats></div><select class="rich-select" data-c>' + options(t.opts.categories, null, '＋ افزودنِ بابت') + '</select><div class="fx-rec" data-rec="c"></div></div></div>' +
       '<div class="field"><label>توضیح</label><input class="input" data-n maxlength="255"></div>' +
-      '<div data-splits></div><div class="fx-act start"><button type="button" class="btn btn-sm" data-add-split>＋ تقسیم بینِ چند پروژه یا بابت</button><span data-rest></span></div></div>' +
+      '<div data-splits></div><div class="fx-act start"><button type="button" class="btn btn-sm" data-add-split>＋ تقسیم بینِ چند پروژه یا بابت</button><span data-rest></span></div>' + logsHtml(t) + '</div>' +
       '<div class="modal-f"><a class="btn" href="/finance/transactions/?ids=' + t.id + '">در صفحه‌ی تراکنش‌ها</a><button type="button" class="btn btn-p" data-save>ذخیره</button>' + (o.next ? '<button type="button" class="btn btn-p" data-save="next">ذخیره و بعدی</button>' : '') + '</div>', { wide: true });
     const $ = s => root.querySelector(s), box = $('[data-splits]');
     $('[data-n]').value = t.note || '';
@@ -115,7 +158,7 @@
     function addSplit(s) {
       const d = document.createElement('div'); d.className = 'fx-split';
       d.innerHTML = '<input class="input money" data-sa dir="ltr" inputmode="numeric" placeholder="مبلغ" aria-label="مبلغ"><select data-sp aria-label="پروژه">' + options(t.opts.projects, s.project, 'بدون پروژه') +
-        '</select><select data-sc aria-label="بابت">' + options(t.opts.categories, s.category, 'بدون بابت') + '</select><input class="input" data-sn placeholder="توضیح" maxlength="255" aria-label="توضیح"><button type="button" class="mini" data-del aria-label="حذفِ بخش">×</button>';
+        '</select><select data-sc aria-label="بابت">' + options(t.opts.categories, s.category, 'بدون بابت') + '</select><input class="input" data-sn placeholder="توضیحِ این بخش (اختیاری)" maxlength="255" aria-label="توضیح"><button type="button" class="mini" data-del aria-label="حذفِ بخش">×</button>';
       box.append(d);
       d.querySelector('[data-sa]').value = s.amount ? fmt(Math.abs(s.amount)) : ''; d.querySelector('[data-sn]').value = s.note || '';
       rest();
@@ -156,6 +199,12 @@
       } catch (_) { btn.disabled = false; }
     }; });
   }
+  function logsHtml(t) {
+    if (!(t.logs || []).length) return '';
+    return '<details class="fx-logs"><summary>تاریخچه (' + t.logs.length.toLocaleString('fa') + ')</summary>' + t.logs.map(l =>
+      '<div><b>' + esc(l.action) + (l.detail ? ': ' + esc(l.detail) : '') + '</b> <small>' + esc(l.who) + ' · ' + esc(l.when) + '</small>' +
+      l.changes.map(c => '<span>' + esc(c.label) + ': <s>' + esc(c.old) + '</s> ← ' + esc(c.new) + '</span>').join('') + '</div>').join('') + '</details>';
+  }
   const recent = k => { try { return JSON.parse(localStorage.getItem('fin-rec-' + k)) || []; } catch (_) { return []; } };
   function remember(k, ids) { try { localStorage.setItem('fin-rec-' + k, JSON.stringify([...new Set([...ids.filter(Boolean), ...recent(k)])].slice(0, 8))); } catch (_) {} }
   window.FinQuick = { editTx };
@@ -170,6 +219,27 @@
     if ((b = T('[data-tx-edit]'))) {
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;   // لینکِ واقعی → تبِ جدید
       e.preventDefault(); e.stopPropagation(); return editTx(b.dataset.txEdit, b.closest('.pledger')).catch(() => {});
+    }
+    if ((b = T('[data-rp-all]'))) return rpLoad(b.parentNode, b.dataset.rpAll);
+    if ((b = T('[data-rp-by]'))) {
+      const u = new URL(location.href);
+      if (b.dataset.rpBy === 'project') u.searchParams.set('by', 'project'); else u.searchParams.delete('by');
+      const url = u.pathname + u.search;
+      return App.rangeReload ? App.rangeReload(url) : (location.href = url);
+    }
+    if ((b = T('[data-rp]')) && !T('a,button')) return rpToggle(b);
+    if ((b = T('[data-tx-restore]'))) {
+      if (!await App.confirm((+b.dataset.n).toLocaleString('fa') + ' تراکنش به حالتِ قبل از این تغییر برگردند؟', { okText: 'برگردان' })) return;
+      const r = await App.fetchJSON('/finance/api/tx/restore/', { method: 'POST', body: { group: b.dataset.txRestore } });
+      App.toast(r.done.toLocaleString('fa') + ' تراکنش برگشت' + (r.skipped ? '؛ ' + r.skipped.toLocaleString('fa') + ' تا بعداً دوباره عوض شده بود و دست نخورد' : '') +
+        (r.gone.length ? '؛ این پروژه‌ها دیگر وجود ندارند: ' + r.gone.join('، ') : ''), r.done ? 'ok' : 'warn', 6000);
+      return refresh();
+    }
+    if ((b = T('[data-tx-lost]'))) {
+      const all = b.dataset.txLost === 'all';
+      if (all && !await App.confirm('همهٔ تراکنش‌هایی که مقدارِ قبلی‌شان معلوم است برگردند؟', { okText: 'برگردان' })) return;
+      const r = await App.fetchJSON('/finance/api/tx/restore/', { method: 'POST', body: { lost: all ? 'all' : [+b.dataset.txLost] } });
+      App.toast(r.done.toLocaleString('fa') + ' تراکنش برگشت', r.done ? 'ok' : 'warn'); return refresh();
     }
     if ((b = T('[data-fx-state]'))) return setState(b.closest('[data-fin-live]'), b.dataset.fxState);
     if ((b = T('[data-pay-add]'))) {
@@ -192,6 +262,7 @@
     }
     if ((b = T('.fx-row')) && !T('a,input,select') && (T('[data-exp-btn]') || !T('button')) && !e.ctrlKey && !e.metaKey) expand(b);
   });
+  document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-rp]')) { e.preventDefault(); rpToggle(e.target); } });
   document.addEventListener('input', e => {
     if (e.target.matches('[data-fx-search]')) filter(e.target.closest('[data-fin-live]'));
     const f = e.target.closest('[data-pay-form]'); if (f) paySum(f);

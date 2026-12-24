@@ -11,6 +11,7 @@
   {% if 'manage_finance' in org_perms %}
   <a href="{% url 'finance:ledger' %}" class="{% if u == 'ledger' %}on{% endif %}">گزارش</a>
   <a href="{% url 'finance:checks' %}" class="{% if u == 'checks' %}on{% endif %}">مغایرت‌ها</a>
+  <a href="{% url 'finance:history' %}" class="{% if u == 'history' %}on{% endif %}">تاریخچه</a>
   <a href="{% url 'finance:notes' %}" class="{% if u == 'notes' %}on{% endif %}">یادداشت‌ها</a>
   <a href="{% url 'finance:import' %}" class="{% if u == 'import' %}on{% endif %}">ورود اکسل</a>
   <a href="{% url 'finance:banks' %}" class="{% if u == 'banks' %}on{% endif %}">بانک‌ها و بابت‌ها</a>

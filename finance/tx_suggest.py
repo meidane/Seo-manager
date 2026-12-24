@@ -336,6 +336,14 @@ def _apply_splits(s, t):
 
 
 def apply_suggestion(s, user):
+    """تأیید + ثبت در تاریخچهٔ تراکنش."""
+    from .models import TxLog
+    from .txlog import track
+    with track([s.transaction_id], TxLog.SUGGEST, user):
+        return _apply(s, user)
+
+
+def _apply(s, user):
     """تأیید: پروژه می‌نشیند، بابت‌ها اضافه می‌شوند، توضیح اگر خالی بود نوشته می‌شود (وگرنه اضافه)."""
     from django.utils import timezone
     t = s.transaction

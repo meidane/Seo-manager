@@ -7,7 +7,7 @@ include می‌شود هم به‌تنهایی با `?partial=1` (فیلتر/ت�
   {% include "finance/_months_report.html" %}
   {% include "finance/_pnl_report.html" %}
   <section class="card glass"><div class="empty" style="padding:22px 20px">
-    <p style="color:var(--text-faint);font-size:12.5px">برای دیدنِ <b>گردشِ حساب</b>، روی ردیفِ یک بابت در جدولِ بالا بزن، یا از فیلترها <b>یک پروژه</b> یا <b>یک بابت</b> را انتخاب کن.</p>
+    <p style="color:var(--text-faint);font-size:12.5px">برای دیدنِ <b>گردشِ حساب</b>، از فیلترهای بالا <b>یک پروژه</b> یا <b>یک بابت</b> را انتخاب کن.</p>
   </div></section>
 {% elif rows %}
   <div class="glass" style="padding:10px 14px;margin-bottom:10px;display:flex;gap:8px;align-items:center;font-size:13px">
@@ -35,7 +35,7 @@ include می‌شود هم به‌تنهایی با `?partial=1` (فیلتر/ت�
             <td class="num-c na">{{ forloop.counter|fa_digits }}</td>
             <td class="num-c m3">{{ r.date_fa }}</td>
             <td class="m1" style="text-align:right">
-              {% if r.kind == 'invoice' %}<span class="tag t-warn" style="margin-inline-end:4px">فاکتور</span>{% elif r.kind == 'payroll' %}<span class="tag t-ok" style="margin-inline-end:4px">حقوق</span>{% elif r.split %}<span class="tag t-mute" style="margin-inline-end:4px">تفکیک</span>{% endif %}{% if r.lines %}<button type="button" class="lg-caret" data-inv="{{ r.ref_id }}" aria-expanded="false" title="ریزِ فاکتور" aria-label="ریزِ فاکتور">▸</button> {% endif %}{{ r.title }}{% if r.info %} <span class="fx-note">({{ r.info|money }} به حسابِ خودش واریز شده؛ در مانده حساب نمی‌شود)</span>{% endif %}
+              {% if r.kind == 'invoice' %}<span class="tag t-warn" style="margin-inline-end:4px">فاکتور</span>{% elif r.kind == 'payroll' %}<span class="tag t-ok" style="margin-inline-end:4px">حقوق</span>{% elif r.split %}<span class="tag t-mute" style="margin-inline-end:4px">تفکیک</span>{% endif %}{% if r.lines %}<button type="button" class="lg-caret" data-inv="{{ r.ref_id }}" aria-expanded="false" title="ریزِ فاکتور" aria-label="ریزِ فاکتور">▸</button> {% endif %}{{ r.title }}{% if r.note and r.note != r.title %} <small class="lg-note">{{ r.note }}</small>{% endif %}{% if r.info %} <span class="fx-note">({{ r.info|money }} به حسابِ خودش واریز شده؛ در مانده حساب نمی‌شود)</span>{% endif %}
             </td>
             <td class="m3{% if not r.cat %} na{% endif %}">{% if r.cat %}<span style="color:var(--text-dim);font-size:12px">{{ r.cat }}</span>{% else %}—{% endif %}</td>
             <td class="m3{% if not r.bank %} na{% endif %}">{% if r.bank %}<span class="tag t-mute" style="white-space:nowrap">{{ r.bank }}</span>{% else %}—{% endif %}</td>

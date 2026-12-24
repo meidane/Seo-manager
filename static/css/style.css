@@ -558,11 +558,6 @@ tbody tr:last-child td{border-bottom:0}
   padding:4px 13px;border-radius:var(--r-full);transition:var(--ease)}
 .inc-toggle button:hover{color:var(--text)}
 .inc-toggle button.on{background:var(--primary);color:#fff;font-weight:600}
-/* ستونِ فعالِ درآمد در جدولِ گزارش پررنگ */
-.inc-on{background:color-mix(in srgb,var(--primary) 7%,transparent)}
-th.inc-on{color:var(--primary-400)}
-/* ردیفِ بابت کلیک‌پذیر → گزارشِ همان بابت */
-.cat-row:hover{background:var(--row-alt)}
 .mini-bar{height:5px;border-radius:99px;background:var(--fill-strong);overflow:hidden;margin-top:5px}
 .mini-bar i{display:block;height:100%;border-radius:99px}
 .bank-card{padding:16px 18px;position:relative;overflow:hidden}
@@ -2487,7 +2482,7 @@ em.down{background:color-mix(in srgb,var(--bad-fg) 13%,transparent)}
 }
 
 /* ═══ فضای شخصی — بوردِ کانبان (#my-board، static/js/personal-board.js) ═══
-   ستون‌ها: امروز (ساعت‌به‌ساعت) · در حال انجام · برای انجام · عقب‌افتاده · آینده · ایده · ستون‌های سفارشی.
+   ستون‌ها: امروز (ساعت‌به‌ساعت) · در حال انجام · برای انجام · آینده · ایده · ستون‌های سفارشی.
    رنگِ هر ستون = --c (یک متغیرِ وضعیت، مثلِ var(--info))؛ سرستونِ پُررنگ با متنِ --on-accent.
    دسکتاپ: ستون‌ها کنارِ هم با اسکرولِ افقیِ داخلی؛ ≤760px: تب + یک ستون. */
 :root{--on-accent:#fff;--solid-shade:#0B1020}
@@ -2908,8 +2903,10 @@ tr[data-open-row]:hover .row-act{color:var(--primary-400);border-color:var(--pri
 .fx-cats{display:flex;flex-wrap:wrap;gap:6px}
 .fx-cats:not(:empty){margin-bottom:6px}
 .fx-cats .chip{cursor:pointer;font-family:inherit}
-.fx-split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1.3fr) auto;gap:6px;margin-bottom:8px}
-.fx-split select{min-width:0;width:100%}
+/* هر بخشِ تفکیک: مبلغ/پروژه/بابت بالا، توضیح در یک ردیفِ کاملِ زیرش (قبلاً ۲۶px می‌شد و دیده نمی‌شد) */
+.fx-split,.sp-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.2fr) auto;gap:6px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--stroke-soft);align-items:center}
+:is(.fx-split,.sp-row) :is(select,.input,.rs){min-width:0;width:100%;max-width:none}
+.fx-split [data-sn],.sp-row .sp-note{grid-column:1/-1;grid-row:2}
 @media(max-width:760px){
   .fx-sum,.fx-todo,.fx-sum.three{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .fx-sum b,.fx-todo b{font-size:15.5px}
@@ -2927,7 +2924,10 @@ tr[data-open-row]:hover .row-act{color:var(--primary-400);border-color:var(--pri
   .fx-main>tbody>.fx-exp:not([hidden]),.fx-main>tbody>.fx-exp>td{display:block}
   .fx-chk{flex-wrap:wrap}
   .fx-chk>div{flex-basis:100%}
-  .fx-split{grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:8px;border-bottom:1px solid var(--stroke-soft)}
+  .fx-split,.sp-row{grid-template-columns:minmax(0,1fr) auto}
+  :is(.fx-split,.sp-row) select{grid-column:1/-1}
+  .fx-split [data-sn],.sp-row .sp-note{grid-row:auto}
+  .fx-split [data-del],.sp-row .sp-del{grid-row:1;grid-column:2}
 }
 .row-a{display:contents;color:inherit}
 
@@ -3027,3 +3027,102 @@ tr[data-open-row]:hover .row-act{color:var(--primary-400);border-color:var(--pri
   /* iOS با فونتِ کمتر از ۱۶ روی ورودی زوم می‌کند */
   .filters :is(input,select),.fx-tx :is(input,select),.fx-bar .input,.fx-item input,.m-form :is(input,select),.pl-ctl .input,.fin-nav~.card :is(.input,select),.rs-search{font-size:16px!important}
 }
+
+/* ═══ گزارشِ حسابداری: سود و زیان، جزئیاتِ زیرِ ردیف، تاریخچه، نوارِ فیلترِ یکدست ═══ */
+/* همهٔ کنترل‌های فیلترِ تراکنش/گزارش یک قد و یک شکل */
+.fin-flt{--fh:38px}
+.fin-flt>:is(.search,.input,select,.btn,.chip),.fin-flt .rs-btn,.fin-flt .ms-btn{height:var(--fh);min-height:0;box-sizing:border-box;border-radius:var(--r-sm);font-size:12.5px}
+.fin-flt>:is(.btn,.chip){display:inline-flex;align-items:center;padding:0 14px}
+.fin-flt>.m-only{display:none}
+.fin-flt>.search{flex:0 1 230px;min-width:150px;max-width:230px;padding:0 10px;background:var(--fill);border:1px solid var(--stroke-soft)}
+.fin-flt>.search input[type=text]{border:0;background:transparent;box-shadow:none;outline:none;padding:0;height:100%;flex:1;min-width:0;width:100%;font-size:12.5px;color:var(--text)}
+.fin-flt>.input{flex:0 1 150px;width:auto;min-width:0;padding:0 10px}
+.fin-flt>.input.money{flex-basis:110px}
+.fin-flt .ms-btn{display:flex;align-items:center;gap:8px;min-width:130px;max-width:210px;padding:0 10px;font-family:inherit;color:var(--text);background:var(--fill);border:1px solid var(--stroke-soft);cursor:pointer;text-align:start}
+.fin-flt .ms-btn:hover{border-color:var(--stroke)}
+.fin-flt .ms-btn::after{content:"";flex:none;width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);opacity:.6}
+.fin-flt .ms-btn .ms-lb{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fin-flt .ms-btn.on{border-color:var(--primary);color:var(--primary-400);background:var(--primary-soft);font-weight:600}
+
+.rp{margin-bottom:14px}
+.rp-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--stroke-soft)}
+.rp-sum>div{display:flex;flex-direction:column;gap:2px;padding:14px 18px;min-width:0}
+.rp-sum>div+div{border-inline-start:1px solid var(--stroke-soft)}
+.rp-sum span{font-size:12px;color:var(--text-dim)}
+.rp-sum b{font-size:20px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.5}
+.rp-sum small{font-size:11.5px;color:var(--text-faint)}
+.rp-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;padding:14px 18px}
+.rp h4,.rp-exp h4{font-size:13px;margin:0 0 6px}
+.rp-row{display:grid;grid-template-columns:minmax(0,1fr) auto 42px;gap:4px 10px;align-items:baseline;padding:8px;border-radius:var(--r-sm);cursor:pointer;font-size:13px}
+.rp-row:hover,.rp-row.open{background:var(--glass-hover)}
+.rp-row:focus-visible,.rp-mrow:focus-visible{outline:2px solid var(--primary-ring);outline-offset:-2px}
+.rp-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-a{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rp-p{font-size:11.5px;color:var(--text-faint);text-align:end}
+.rp-bar{grid-column:1/-1;height:5px;border-radius:99px;background:var(--fill-strong);overflow:hidden}
+.rp-bar i{display:block;height:100%;border-radius:99px;background:var(--primary)}
+.rp-in .rp-bar i{background:var(--success)}
+.rp-out .rp-bar i{background:var(--danger)}
+.rp-flat{cursor:default;grid-template-columns:minmax(0,1fr) auto}
+.rp-more>summary{cursor:pointer;padding:8px;font-size:12.5px;color:var(--primary-400)}
+.rp-side{padding:12px 18px 14px;border-top:1px solid var(--stroke-soft)}
+.rp-s{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
+.rp-s b{min-width:120px}
+.rp-s span{font-size:12.5px;color:var(--text-dim)}
+.rp i:is(.dep,.wd),.rp-exp i:is(.dep,.wd),.hx i.wd{font-style:normal;font-variant-numeric:tabular-nums}
+.rp-s .btn{margin-inline-start:auto}
+.rp-mrow{cursor:pointer}
+.rp-mrow:hover td,.rp-mrow.open td{background:var(--glass-hover)}
+.rp-car{display:inline-block;width:6px;height:6px;margin-inline-end:9px;border:solid var(--text-faint);border-width:0 1.5px 1.5px 0;transform:rotate(135deg);transition:transform var(--ease)}
+.rp-mrow.open .rp-car{transform:translateY(-2px) rotate(45deg)}
+div.rp-exp{padding:8px 10px 12px;margin:2px 0 8px;border:1px solid var(--stroke-soft);border-radius:var(--r-sm);background:var(--card-solid)}
+.card.glass tr.rp-exp>td{padding:0 0 14px;background:var(--card-solid);white-space:normal}
+tr.rp-exp>td>:is(.rp-dh,.rp-tx,.btn,.fx-empty){margin-inline:18px}
+.rp-dh{display:flex;flex-wrap:wrap;gap:4px 16px;padding:8px 6px;font-size:12.5px;color:var(--text-dim)}
+.rp-people{margin-bottom:6px}
+.rp-t{display:grid;grid-template-columns:78px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;padding:8px 6px;border:0;border-top:1px solid var(--stroke-soft);background:none;color:var(--text);font:inherit;font-size:12.5px;text-align:start;cursor:pointer}
+.rp-t:hover{background:var(--glass-hover)}
+.rp-d{color:var(--text-dim);font-variant-numeric:tabular-nums}
+.rp-x{min-width:0}
+.rp-x b,.rp-x small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rp-x b{font-weight:500}
+.rp-x small{font-size:11.5px;color:var(--text-faint)}
+.rp-m{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lg-note{color:var(--text-dim);margin-inline-start:6px}
+
+.hx-kinds{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.hx{margin-bottom:10px;padding:12px 16px}
+.hx-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hx-h small{display:block;font-size:12px;color:var(--text-faint)}
+.hx-r{display:flex;flex-wrap:wrap;gap:2px 16px;width:100%;padding:7px 0;margin-top:6px;border:0;border-top:1px solid var(--stroke-soft);background:none;color:var(--text);font:inherit;font-size:12.5px;text-align:start;cursor:pointer}
+.hx-r small,.fx-logs span{color:var(--text-dim);font-size:12px}
+.hx-r s,.fx-logs s{color:var(--text-faint)}
+.fx-logs{margin-top:14px;border-top:1px solid var(--stroke-soft);padding-top:10px;font-size:12.5px}
+.fx-logs summary{cursor:pointer;color:var(--text-dim)}
+.fx-logs div{padding:7px 0;border-bottom:1px solid var(--stroke-soft)}
+.fx-logs small{color:var(--text-faint)}
+.fx-logs span{display:block}
+
+@media(max-width:760px){
+  .rp-cols{grid-template-columns:minmax(0,1fr);gap:16px;padding:12px}
+  .rp-sum>div{padding:10px 12px}
+  .rp-sum b{font-size:14px}
+  .rp-t{grid-template-columns:minmax(0,1fr) auto}
+  .rp-d{grid-column:1;grid-row:2;font-size:11.5px}
+  .rp-m{grid-row:1/3;grid-column:2}
+  .m-grid.mc>tbody>tr.rp-exp:not([hidden]){display:block;padding:0}
+  .m-grid.mc>tbody>tr.rp-exp>td{display:block;font-weight:400}
+  tr.rp-exp>td>:is(.rp-dh,.rp-tx,.btn){margin-inline:12px}
+  .fin-flt{--fh:42px}
+  .fin-flt>.m-only{display:inline-flex}
+  .fin-flt>.search{max-width:none}
+  .fin-flt .ms-btn{max-width:none;width:100%}
+}
+
+/* بوردِ شخصی: کارِ مانده از روزهای قبل، بالای «در حال انجام» */
+.pk-overdue{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:var(--r);background:color-mix(in srgb,var(--danger) 9%,transparent);border:1px solid color-mix(in srgb,var(--danger) 30%,transparent)}
+.pk-overdue h5{margin:0;display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:var(--bad-fg)}
+.pk-overdue .pk-card{padding-block:7px}
+.pk-overdue details>summary{cursor:pointer;font-size:12px;color:var(--bad-fg);padding:3px 0}
+.pk-overdue details[open]>summary{margin-bottom:6px}
+.pk-overdue details>.pk-card+.pk-card{margin-top:6px}

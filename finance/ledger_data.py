@@ -65,7 +65,7 @@ def _all_rows(project_id):
                 })
         elif str(t.project_id) == str(project_id):
             rows.append({
-                'date': t.date, 'title': t.description or '—',
+                'date': t.date, 'title': t.description or '—', 'note': t.note,
                 'kind': 'tx', 'ref_id': t.id,
                 'deposit': int(t.deposit or 0), 'withdrawal': int(t.withdrawal or 0),
                 'bank': t.bank_account.name if t.bank_account_id else '',
@@ -111,7 +111,7 @@ def salary_ledger(colleague_id, start=None, end=None):
     در `LedgerView` حالتِ بابتِ حقوق). مانده روی کلِ تاریخ حساب می‌شود (= `salary_balance`).
     خروجی مثلِ `project_ledger`: {rows(جدید→قدیم), total_deposit, total_withdrawal, final_balance}.
     """
-    from core.jalali import j2g
+    from core.jalali import month_end
     from .balances import salary_balance
     from .models import Category, Payroll
 
@@ -136,10 +136,10 @@ def salary_ledger(colleague_id, start=None, end=None):
                              # واریز با بابتِ حقوق = همان پول که به حسابِ شخصی رسیده؛ دوباره حساب نمی‌شود
                              'info': 0 if paid else amt,
                              'bank': t.bank_account.name if t.bank_account_id else '', 'cat': cat_name})
-    # تعهدها: هر حقوقِ ماهانه = واریز (تاریخ = اولِ ماهِ ثبت)، اجزا به‌صورتِ فرزند
+    # تعهدها: هر حقوقِ ماهانه = واریز (تاریخ = آخرین روزِ همان ماه)، اجزا به‌صورتِ فرزند
     for p in Payroll.objects.filter(colleague_id=colleague_id).prefetch_related('items'):
         try:
-            d = j2g(p.year, p.month, 1)
+            d = month_end(p.year, p.month)
         except (ValueError, TypeError):
             continue
         rows.append({'date': d, 'title': f'حقوق {p.month_name} {p.year}', 'kind': 'payroll', 'ref_id': p.id,

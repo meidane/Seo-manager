@@ -1,0 +1,17 @@
+{% load seo_extras %}{% comment %}جزئیاتِ زیرِ یک ماه/ردیفِ گزارش (`views.report_detail`).{% endcomment %}
+{% if pnl %}{% include "finance/_pnl_body.html" %}{% endif %}
+{% if people|length > 1 %}<div class="rp-people">{% for p in people %}<div class="rp-row rp-flat"><span class="rp-n">{{ p.name }}</span><span class="rp-a">{{ p.amount|money }}</span><span class="rp-bar"><i style="width:{{ p.bar }}%"></i></span></div>{% endfor %}</div>{% endif %}
+<div class="rp-dh"><b>{{ n|fa_digits }} مورد</b>{% if dep %}<span>واریز/درآمد <i class="dep">{{ dep|money }}</i></span>{% endif %}{% if wd %}<span>برداشت <i class="wd">{{ wd|money }}</i></span>{% endif %}</div>
+<div class="rp-tx">
+{% for r in rows %}
+  {% if r.inv %}<a class="rp-t" href="{% url 'finance:invoice_edit_page' r.inv.id %}">
+    <span class="rp-d">{{ r.date|jalali }}</span>
+    <span class="rp-x"><b>فاکتور #{{ r.inv.number|fa_digits }}{% if r.desc %} · {{ r.desc }}{% endif %}</b><small>{{ r.project|default:"بدون پروژه" }}{% for c in r.cats %} · {{ c.name }}{% endfor %}</small></span>
+    <span class="rp-m dep">{{ r.dep|money }}</span></a>
+  {% else %}<button type="button" class="rp-t" data-tx-edit="{{ r.t.id }}">
+    <span class="rp-d">{{ r.date|jalali }}</span>
+    <span class="rp-x"><b>{{ r.t.note|default:r.t.description|default:"—" }}</b><small>{{ r.t.bank_account.name }}{% if r.project %} · {{ r.project }}{% endif %}{% for c in r.cats %} · {{ c.name }}{% endfor %}{% if not r.project and not r.cats %} · <i class="wd">نامشخص</i>{% endif %}{% if r.split %} · بخشی از یک تراکنش{% endif %}{% if r.t.note and r.t.description %} · {{ r.t.description|truncatechars:70 }}{% endif %}</small></span>
+    <span class="rp-m {% if r.dep %}dep{% else %}wd{% endif %}">{% if r.dep %}{{ r.dep|money }}{% else %}{{ r.wd|money }}{% endif %}</span></button>{% endif %}
+{% empty %}<p class="fx-note">چیزی نیست.</p>{% endfor %}
+</div>
+{% if more %}<button type="button" class="btn btn-sm" data-rp-all="{{ more_url }}">نمایشِ {{ more|fa_digits }} موردِ دیگر</button>{% endif %}
