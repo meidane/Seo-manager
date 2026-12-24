@@ -1,0 +1,61 @@
+{% load seo_extras %}{% comment %}تبِ «کلمات کلیدی»ِ پروژه — پارشالِ تنبل (`seo:keywords_tab`)، رفتار در `static/js/seo_keywords.js`.{% endcomment %}
+<div class="kwt" data-project="{{ project.pk }}" data-view="{% if has_star or not rows %}star{% else %}all{% endif %}">
+  <div class="kwt-h">
+    <h3>کلمات کلیدی</h3>
+    <div class="kwt-tools">
+      <div class="kwt-seg" role="group" aria-label="بازهٔ مقایسه">{% for v,l in periods %}<button type="button" data-kwt-period="{{ v }}" class="{% if v == period %}on{% endif %}">{{ l }}</button>{% endfor %}</div>
+      <a class="btn btn-sm" href="{% url 'seo:extension' %}">{% icon 'download' %} نصبِ افزونه</a>
+      <button type="button" class="btn btn-sm btn-p" data-kwt-add>＋ افزودنِ کلمه</button>
+    </div>
+  </div>
+  <div class="kwt-stats" data-kwt-stats></div>
+  <div class="kwt-bar">
+    <div class="kwt-tabs" role="tablist">
+      <button type="button" data-kwt-view="star">{% icon 'star-solid' %} کلمات مهم</button>
+      <button type="button" data-kwt-view="all">همهٔ کلمات</button>
+      <button type="button" data-kwt-view="page">بر اساسِ صفحه</button>
+      <button type="button" data-kwt-view="plan">برنامه‌ریزی‌شده</button>
+    </div>
+    <input type="search" class="input kwt-q" data-kwt-q placeholder="جستجوی کلمه یا صفحه" aria-label="جستجو">
+  </div>
+  <div class="kwt-bulk" data-kwt-bulk hidden>
+    <b data-kwt-n></b>
+    {% if reports %}<select data-kwt-report aria-label="گزارش">{% for r in reports %}<option value="{{ r.pk }}">{{ r.title }}{% if r.status == 'final' %} (نهایی){% endif %}</option>{% endfor %}</select>
+    <button type="button" class="btn btn-sm btn-p" data-kwt-do="report">افزودن به گزارش</button>{% endif %}
+    <button type="button" class="btn btn-sm" data-kwt-do="star">مهم شود</button>
+    <button type="button" class="btn btn-sm" data-kwt-do="unstar">از مهم‌ها بردار</button>
+    <button type="button" class="btn btn-sm" data-kwt-do="delete">حذف</button>
+  </div>
+
+  <table class="kwt-t" data-kwt-table="kw">
+    <thead><tr><th class="c"><input type="checkbox" data-kwt-all aria-label="انتخابِ همه"></th><th class="c"></th><th>کلمه</th><th class="n">جایگاه</th><th class="n">تغییر {{ period|fa_digits }} روزه</th><th>روندِ ۳ ماه</th><th>آخرین بررسی</th></tr></thead>
+    <tbody>{% for r in rows %}
+      <tr class="kwt-r" data-id="{{ r.id }}" data-star="{{ r.is_starred|yesno:'1,0' }}" data-pos="{{ r.last_position|default:'' }}" data-chg="{{ r.change|default_if_none:'' }}" data-url="{{ r.page_url }}" data-exp="{% url 'seo:keyword_detail' r.id %}" tabindex="0" aria-expanded="false">
+        <td class="c"><input type="checkbox" data-kwt-pick aria-label="انتخابِ {{ r.keyword }}"></td>
+        <td class="c"><button type="button" class="star {% if r.is_starred %}on{% endif %}" data-kwt-star title="کلمهٔ مهم" aria-label="کلمهٔ مهم">{% icon 'star-solid' %}</button></td>
+        <td class="w"><b>{{ r.keyword }}</b><small dir="ltr">{{ r.path }}</small></td>
+        <td class="n p">{% if r.last_position %}<span class="kwt-p{% if r.last_position <= 3 %} top{% elif r.last_position <= 10 %} pg{% endif %}">{{ r.last_position|fa_digits }}</span>{% else %}<span class="zero">بدونِ داده</span>{% endif %}</td>
+        <td class="n g">{% include "seo/_chg.html" with v=r.change %}</td>
+        <td class="s">{{ r.spark }}</td>
+        <td class="d">{% if r.last_date %}{{ r.last_date|jalali }}<small>{% if r.last_source == 'gsc' %}سرچ کنسول{% else %}افزونه{% endif %}</small>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table>
+  <table class="kwt-t" data-kwt-table="page" hidden>
+    <thead><tr><th class="c"></th><th>صفحه</th><th class="n">میانگینِ جایگاه</th><th class="n">تغییر {{ period|fa_digits }} روزه</th><th>روندِ ۳ ماه</th><th class="n">تعدادِ کلمه</th></tr></thead>
+    <tbody>{% for r in page_rows %}
+      <tr class="kwt-r" data-url="{{ r.page_url }}" data-exp="{% url 'seo:page_detail' project.pk %}?url={{ r.page_url|urlencode:'' }}" tabindex="0" aria-expanded="false">
+        <td class="c"><button type="button" class="star {% if r.is_starred %}on{% endif %}" data-kwt-star-page title="همهٔ کلماتِ این صفحه مهم شوند" aria-label="همهٔ کلماتِ این صفحه مهم شوند">{% icon 'star-solid' %}</button></td>
+        <td class="w"><b dir="ltr">{{ r.path }}</b></td>
+        <td class="n p">{% if r.avg_position %}<span class="kwt-p{% if r.avg_position <= 3 %} top{% elif r.avg_position <= 10 %} pg{% endif %}">{{ r.avg_position|fa_digits }}</span>{% else %}<span class="zero">بدونِ داده</span>{% endif %}</td>
+        <td class="n g">{% include "seo/_chg.html" with v=r.change %}</td>
+        <td class="s">{{ r.spark }}</td>
+        <td class="n d">{{ r.keyword_count|fa_digits }} کلمه</td>
+      </tr>{% endfor %}</tbody>
+  </table>
+  <table class="kwt-t" data-kwt-table="plan" hidden>
+    <thead><tr><th>تسک</th><th>کلمات</th><th>مسئول</th><th>تاریخِ برنامه</th></tr></thead>
+    <tbody>{% for r in scheduled %}
+      <tr class="kwt-r" data-open-task="{{ r.task.id }}"><td class="w"><b>{{ r.task.title }}</b><small>{{ r.task.type_label }}</small></td><td class="k">{{ r.keywords|join:"، " }}</td><td>{{ r.task.assignee.full_name|default:"" }}</td><td class="d">{{ r.task.planned_date|jalali }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <div class="kwt-empty" data-kwt-empty hidden></div>
+</div>

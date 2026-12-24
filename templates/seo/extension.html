@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load seo_extras %}
+{% block title %}افزونهٔ رتبهٔ گوگل{% endblock %}
+{% block content %}
+<div class="page-h"><h1>افزونهٔ رتبهٔ گوگل</h1></div>
+<section class="card glass ext-p">
+  <div class="ext-top"><div><h3>نصب کن، تمام</h3><p>این فایل از قبل به پنل وصل است؛ هیچ توکن یا تنظیمی لازم ندارد. همین فایل را می‌توانی برای همهٔ همکارها بفرستی.</p></div>
+    <a class="btn btn-p" href="{% url 'seo:extension_download' %}">{% icon 'download' %} دانلودِ افزونه (نسخهٔ {{ version }})</a></div>
+  <ol class="ext-steps">
+    <li><b>فایل را باز کن.</b> روی فایلِ دانلودشده راست‌کلیک و Extract All بزن. پوشهٔ rank-tracker را جایی بگذار که پاک نشود.</li>
+    <li><b>صفحهٔ افزونه‌های کروم را باز کن.</b> <code dir="ltr">chrome://extensions</code> <button type="button" class="mini" data-ext-copy>کپی</button> و بالای صفحه Developer mode را روشن کن.</li>
+    <li><b>پوشه را اضافه کن.</b> دکمهٔ Load unpacked را بزن و پوشهٔ rank-tracker را انتخاب کن.</li>
+  </ol>
+  <p class="ext-note">از این به بعد هر جستجو در گوگل که سایتی از پروژه‌ها در آن باشد، جایگاهش خودکار ثبت می‌شود. با کلیک روی آیکنِ افزونه، کلماتِ مهمی که امروز بررسی نشده‌اند را پشتِ سرِ هم باز کن. برای به‌روزرسانی، فایلِ تازه را روی همان پوشه بریز و در صفحهٔ افزونه‌ها دکمهٔ تازه‌سازی را بزن.</p>
+</section>
+<section class="card glass ext-p">
+  <h3>سایت‌هایی که دنبال می‌شوند</h3>
+  {% if projects %}<div class="ext-sites">{% for p in projects %}<a href="{{ p.get_absolute_url }}#keywords"><b>{{ p.name }}</b><small dir="ltr">{{ p.domain }}</small></a>{% endfor %}</div>
+  {% else %}<p class="zero">هنوز پروژه‌ای نیست. در ویرایشِ پروژه «بررسی رتبه کلمات کلیدی» را روشن کن.</p>{% endif %}
+  {% if can_reset %}<p class="ext-note">اگر فایل دستِ کسی افتاد که نباید، اتصالِ همهٔ نسخه‌های نصب‌شده را قطع کن و دوباره دانلود کن. <button type="button" class="btn btn-sm" data-ext-reset>قطعِ نسخه‌های قبلی</button></p>{% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script>
+document.querySelector('[data-ext-copy]').onclick=()=>{navigator.clipboard.writeText('chrome://extensions');App.toast('کپی شد','ok');};
+document.querySelector('[data-ext-reset]')?.addEventListener('click',async()=>{
+  if(!await App.confirm('افزونهٔ همهٔ همکارها قطع می‌شود و باید فایلِ تازه را نصب کنند. ادامه می‌دهی؟')) return;
+  await App.fetchJSON('{% url 'seo:extension_reset' %}',{method:'POST',body:{}}); App.toast('قطع شد؛ حالا فایلِ تازه را دانلود کن','ok');
+});
+</script>{% endblock %}

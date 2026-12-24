@@ -8,7 +8,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 from django.views.generic import DetailView, ListView, View
 
@@ -17,6 +17,7 @@ from core.models import Attachment
 from projects.models import Project
 from tasks.models import Task
 
+from .keywords import add_tracked, candidates, refresh as refresh_keywords
 from .models import (BUCKETS, CLIENT_FIELDS, Report, ReportItem,
                      ReportKeyword, ReportSection)
 
@@ -79,6 +80,8 @@ class ReportCreateView(LoginRequiredMixin, View):
             )
         except (KeyError, ValueError):
             return redirect('reports:list')
+        if report.project.track_keyword_rank:   # کلماتِ مهم (ستاره‌دار) خودکار با جایگاهِ همین بازه
+            add_tracked(report)
         return redirect(report.get_absolute_url())
 
 
@@ -120,7 +123,10 @@ class ReportDetailView(LoginRequiredMixin, DetailView):
         ctx['invoice_ctx'] = _invoice_ctx(self.object)
         ctx['client_balance'] = project_balance(self.object.project_id)
         ctx['sections'] = list(self.object.sections.all())
-        ctx['keywords'] = list(self.object.keywords.all())
+        # پیش‌نویس: جایگاه‌های خودکار با هر بازشدن تازه می‌شوند؛ گزارشِ نهایی فقط با دکمه
+        if self.object.status == Report.DRAFT:
+            refresh_keywords(self.object)
+        ctx['keywords'] = list(self.object.keywords.select_related('tracked'))
         ctx['stats'] = self.object.stats()
         from colleagues.models import Colleague
         ctx['colleagues'] = Colleague.task_manager_qs()  # مسئولِ آیتم — بدونِ غیرفعال‌های تسک‌منیجر
@@ -448,13 +454,7 @@ def save_all(request, pk):
     for row in d.get('keywords', []):
         kw = kws.get(row.get('id'))
         if kw:
-            kw.keyword = (row.get('keyword') or '')[:200]
-            kw.position = (row.get('position') or '')[:30]
-            if 'change' in row:
-                kw.change = _parse_change(row.get('change'))
-            if 'note' in row:
-                kw.note = (row.get('note') or '')[:200]
-            kw.save()
+            _apply_keyword(kw, row)
 
     secs = {s.id: s for s in report.sections.all()}
     for row in d.get('sections', []):
@@ -509,7 +509,49 @@ def section_edit(request, pk):
     return JsonResponse({'ok': True, 'title': s.title})
 
 
-# ── جایگاهِ کلماتِ کلیدی (فعلاً دستی؛ بعداً به بخشِ track وصل می‌شود) ─────────
+# ── جایگاهِ کلماتِ کلیدی (خودکار از ردیابیِ رتبه یا دستی؛ `reports/keywords.py`) ─────────
+
+def _apply_keyword(kw, d):
+    """ذخیرهٔ یک ردیف. ویرایشِ دستیِ جایگاه/تغییر ردیف را از حالتِ خودکار درمی‌آورد تا تازه‌سازی رویش ننویسد."""
+    before = (kw.position, kw.change)
+    if 'keyword' in d:
+        kw.keyword = (d['keyword'] or '')[:200]
+    if 'position' in d:
+        kw.position = (d['position'] or '')[:30]
+    if 'change' in d:
+        kw.change = _parse_change(d.get('change'))
+    if 'note' in d:
+        kw.note = (d['note'] or '')[:200]
+    if kw.auto and (kw.position, kw.change) != before:
+        kw.auto = False
+    kw.save()
+
+
+def _kw_html(rows):
+    from django.template.loader import render_to_string
+    return ''.join(render_to_string('reports/_kw_row.html', {'kw': k}) for k in rows)
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def keyword_pick(request, pk):
+    """GET = فهرستِ کلماتِ ردیابی‌شده برای انتخاب (HTML) · POST {ids} = افزودنِ انتخاب‌شده‌ها با جایگاهِ خودکار."""
+    report = get_object_or_404(Report.objects.select_related('project'), pk=pk)
+    if request.method == 'GET':
+        return render(request, 'reports/_kw_pick.html', {'report': report, 'rows': candidates(report)})
+    ids = [i for i in _body(request).get('ids') or [] if str(i).isdigit()]
+    made = add_tracked(report, ids)
+    return JsonResponse({'ok': True, 'added': len(made), 'html': _kw_html(made)})
+
+
+@login_required
+@require_http_methods(['POST'])
+def keyword_refresh(request, pk):
+    """تازه‌سازیِ ردیف‌های خودکار؛ با {id} همان ردیفِ دستی‌شده دوباره خودکار می‌شود."""
+    report = get_object_or_404(Report, pk=pk)
+    rows = refresh_keywords(report, _body(request).get('id'))
+    return JsonResponse({'ok': True, 'rows': [{'id': k.id, 'html': _kw_html([k])} for k in rows]})
+
 
 @login_required
 @require_http_methods(['POST'])
@@ -520,7 +562,7 @@ def keyword_add(request, pk):
         report=report, order=report.keywords.count(),
         keyword=(d.get('keyword') or '')[:200],
         position=(d.get('position') or '')[:30])
-    return JsonResponse({'ok': True, 'id': kw.id})
+    return JsonResponse({'ok': True, 'id': kw.id, 'html': _kw_html([kw])})
 
 
 @login_required
@@ -540,15 +582,7 @@ def keyword_edit(request, pk):
         kw.delete()
         return JsonResponse({'ok': True})
     d = _body(request)
-    if 'keyword' in d:
-        kw.keyword = (d['keyword'] or '')[:200]
-    if 'position' in d:
-        kw.position = (d['position'] or '')[:30]
-    if 'change' in d:
-        kw.change = _parse_change(d.get('change'))
-    if 'note' in d:
-        kw.note = (d['note'] or '')[:200]
-    kw.save()
+    _apply_keyword(kw, d)
     return JsonResponse({'ok': True})
 
 

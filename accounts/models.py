@@ -252,7 +252,7 @@ class APIToken(models.Model):
     """توکنِ ورودِ برنامه‌های بیرونی (افزونهٔ مرورگر، اتوماسیون‌ها، AI). برخلافِ مدل‌های
     tenant، **خودش** راهِ رسیدن به سازمان است؛ پس عمداً بدونِ `TenantManager` است —
     یک درخواستِ بدونِ سشن (بدونِ کوکی) با این هدر خودش را معرفی می‌کند:
-    `Authorization: Token <key>`. ببین `seo/api.py: token_or_login_required`.
+    `Authorization: Token <key>`. ببین `seo/api.py: token_required`.
     سشن+کوکیِ سایت برای افزونه‌ای که همیشه در همان مرورگرِ لاگین‌شده اجرا می‌شود کافی
     بود، اما SameSite=Lax (پیش‌فرضِ جنگو) کوکیِ سشن را در fetchِ کراس‌سایتِ افزونه
     نمی‌فرستد؛ توکن این مشکل را کلاً کنار می‌زند.
@@ -266,6 +266,8 @@ class APIToken(models.Model):
     name = models.CharField('نام (برای خودت)', max_length=100, blank=True)
     key_hash = models.CharField('هشِ کلید', max_length=64, unique=True, editable=False)
     key_prefix = models.CharField('پیشوندِ نمایشی', max_length=10, editable=False, blank=True)
+    # خالی = دسترسیِ کاملِ API · 'rank' = کلیدِ داخلِ بستهٔ افزونهٔ رتبه (`seo/ext.py`)؛ فقط اندپوینت‌های همان افزونه را باز می‌کند
+    scope = models.CharField('محدوده', max_length=20, blank=True, default='')
     is_active = models.BooleanField('فعال', default=True)
     created_at = models.DateTimeField('تاریخ ایجاد', auto_now_add=True)
     last_used_at = models.DateTimeField('آخرین استفاده', null=True, blank=True)
@@ -288,9 +290,10 @@ class APIToken(models.Model):
         return obj, raw
 
     @staticmethod
-    def authenticate(raw_key):
+    def authenticate(raw_key, scope=''):
+        """کلیدِ محدود (`scope`) فقط وقتی قبول است که ویو همان محدوده را صریح بخواهد."""
         h = hashlib.sha256((raw_key or '').encode()).hexdigest()
-        return APIToken.objects.filter(key_hash=h, is_active=True).select_related('organization', 'user').first()
+        return APIToken.objects.filter(key_hash=h, is_active=True, scope__in={'', scope}).select_related('organization', 'user').first()
 
     def touch(self):
         from django.utils import timezone

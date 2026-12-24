@@ -1,0 +1,8 @@
+{% load seo_extras %}<tr data-kw="{{ kw.id }}">
+  <td class="rk-w"><span class="rep-grip" draggable="true" title="جابه‌جایی">⠿</span>{% if kw.tracked.is_starred %}<i class="star on" title="کلمهٔ مهم">{% icon 'star-solid' %}</i>{% endif %}<input class="ri-in kw-word" value="{{ kw.keyword }}" placeholder="کلمه" aria-label="کلمه"></td>
+  <td class="ri-c rk-p" data-l="جایگاه"><input class="ri-in kw-pos" dir="ltr" value="{{ kw.position }}" placeholder="—" aria-label="جایگاه"></td>
+  <td class="ri-c rk-c" data-l="تغییر"><input class="ri-in kw-change{% if kw.change > 0 %} up{% elif kw.change < 0 %} down{% endif %}" dir="ltr" value="{% if kw.change is not None %}{% if kw.change > 0 %}+{% endif %}{{ kw.change }}{% endif %}" placeholder="—" title="مثبت یعنی بهتر شده" aria-label="تغییر"></td>
+  <td class="rk-n" data-l="یادداشت"><input class="ri-in kw-note" value="{{ kw.note }}" placeholder="یادداشت" aria-label="یادداشت"></td>
+  <td class="rk-s">{% if kw.auto %}<span class="tag t-ok" data-kw-src>خودکار{% if kw.as_of %}، {{ kw.as_of|jalali }}{% else %}، بدونِ داده{% endif %}</span>{% elif kw.tracked_id %}<button type="button" class="tag t-mute" data-kw-auto title="بزن تا دوباره خودکار شود">{% icon 'refresh' %} دستی</button>{% else %}<span class="tag t-mute">دستی</span>{% endif %}</td>
+  <td class="ri-act"><button class="mini kw-del" type="button" aria-label="حذفِ کلمه">×</button></td>
+</tr>

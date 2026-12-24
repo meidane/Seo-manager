@@ -1,71 +1,47 @@
-const SETTINGS_KEY = "rankTrackerSettings";
+const $ = (id) => document.getElementById(id);
+const fa = (n) => String(n).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
+const ask = (type, extra) => chrome.runtime.sendMessage({ type, ...extra });
+const ERR = {
+  config: "این نسخه از پنل دانلود نشده؛ فایل را از پنل بگیر.",
+  key: "اتصالِ این نسخه قطع شده؛ فایلِ تازه را از پنل بگیر.",
+  network: "پنل در دسترس نیست؛ اینترنت را بررسی کن.",
+  server: "پنل جواب نداد؛ کمی بعد دوباره باز کن.",
+};
+const newer = (a, b) => { const x = a.split("."), y = b.split("."); for (let i = 0; i < 3; i++) if (+x[i] !== +y[i]) return +x[i] > +y[i]; return false; };
+const note = (t) => { const p = document.createElement("p"); p.textContent = t; $("list").replaceChildren(p); };
 
-function fmtAgo(ts) {
-  const s = Math.floor((Date.now() - ts) / 1000);
-  if (s < 60) return "همین حالا";
-  if (s < 3600) return `${Math.floor(s / 60)} دقیقه پیش`;
-  if (s < 86400) return `${Math.floor(s / 3600)} ساعت پیش`;
-  return `${Math.floor(s / 86400)} روز پیش`;
+async function go(items, i) {
+  await chrome.storage.local.set({ run: { items, i } });
+  chrome.tabs.create({ url: "https://www.google.com/search?q=" + encodeURIComponent(items[i].keyword) });
 }
 
-function renderRecent(recent) {
-  const listEl = document.getElementById("list");
-  if (!recent || !recent.length) {
-    listEl.innerHTML = `<div class="empty">هنوز هیچ موردی ثبت نشده است.</div>`;
-    return;
+(async () => {
+  const [info, dom, queue] = await Promise.all([ask("INFO"), ask("DOMAINS", { force: true }), ask("QUEUE")]);
+  if (!dom.ok || !queue.ok) {
+    $("state").textContent = "وصل نیست"; $("state").className = "err";
+    return note(ERR[dom.error || queue.error]);
   }
-  listEl.innerHTML = recent
-    .map((r) => {
-      const cls = r.matched ? "found" : "not-found";
-      const text = r.matched ? `جایگاه ${r.position}` : "بی‌ربط به پروژه‌ها";
-      return `<div class="entry">
-        <div class="query">${r.keyword}</div>
-        <div class="row"><span class="domain">${new URL(r.url).hostname}</span><span class="${cls}">${text}</span></div>
-        <div class="row"><span class="domain">${fmtAgo(r.at)}</span></div>
-      </div>`;
-    })
-    .join("");
-}
-
-function setStatus(msg, ok) {
-  const el = document.getElementById("status");
-  el.textContent = msg;
-  el.className = "status " + (ok === true ? "ok" : ok === false ? "err" : "");
-}
-
-async function init() {
-  const { recent = [] } = await chrome.storage.local.get("recent");
-  renderRecent(recent);
-
-  const stored = await chrome.storage.local.get(SETTINGS_KEY);
-  const cfg = stored[SETTINGS_KEY] || {};
-  document.getElementById("apiUrl").value = cfg.apiBaseUrl || "";
-  document.getElementById("apiToken").value = cfg.apiToken || "";
-  if (cfg.apiBaseUrl && cfg.apiToken) setStatus("تنظیم شده — روی «تست اتصال» بزن", null);
-
-  document.getElementById("saveBtn").addEventListener("click", async () => {
-    const apiBaseUrl = document.getElementById("apiUrl").value.trim();
-    const apiToken = document.getElementById("apiToken").value.trim();
-    await chrome.storage.local.set({ [SETTINGS_KEY]: { apiBaseUrl, apiToken } });
-    setStatus("ذخیره شد", true);
+  $("state").textContent = `وصل به ${info.data.org}`;
+  if (newer(dom.data.version, info.data.version)) { $("update").href = info.data.panel + "/seo/extension/"; $("update").hidden = false; }
+  const items = queue.data.items, todo = items.filter((x) => !x.today);
+  if (!items.length) return note("هنوز کلمهٔ مهمی نیست. در پنل، تبِ «کلمات کلیدی»ِ پروژه، ستارهٔ کلمه را بزن.");
+  if (todo.length) {
+    $("start").textContent = `بررسیِ ${fa(todo.length)} کلمهٔ امروز`;
+    $("start").hidden = false;
+    $("start").onclick = () => go(todo, 0);
+  }
+  const out = [], groups = new Map();
+  items.forEach((x) => groups.set(x.project, [...(groups.get(x.project) || []), x]));
+  groups.forEach((list, name) => {
+    const h = document.createElement("h2"); h.textContent = name; out.push(h);
+    list.forEach((x) => {
+      const b = document.createElement("button"), s = document.createElement("small");
+      b.className = "it"; b.append(x.keyword, s);
+      s.textContent = x.today ? "امروز بررسی شد" : x.days === null ? "بررسی نشده" : `${fa(x.days)} روز پیش`;
+      if (x.today) s.className = "ok";
+      b.onclick = () => go([x], 0);
+      out.push(b);
+    });
   });
-
-  document.getElementById("testBtn").addEventListener("click", async () => {
-    setStatus("در حال بررسی…", null);
-    const resp = await chrome.runtime.sendMessage({ type: "TEST_CONNECTION" });
-    if (resp && resp.ok) {
-      const n = (resp.data && resp.data.domains && resp.data.domains.length) || 0;
-      setStatus(`متصل — ${n} دامنه در حال ردیابی`, true);
-    } else {
-      const reason = (resp && resp.error) || "نامشخص";
-      setStatus(`اتصال ناموفق (${reason})`, false);
-    }
-  });
-
-  document.getElementById("clearBtn").addEventListener("click", async () => {
-    await chrome.storage.local.remove("recent");
-    renderRecent([]);
-  });
-}
-
-init();
+  $("list").replaceChildren(...out);
+})();

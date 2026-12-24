@@ -2,31 +2,14 @@
 <html dir="rtl" lang="fa">
 <head>
   <meta charset="UTF-8" />
-  <title>Rank Tracker</title>
+  <title>رتبهٔ گوگل</title>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>
-  <h1>Rank Tracker</h1>
-
-  <div class="settings-box">
-    <label>آدرس پلتفرم</label>
-    <input type="text" id="apiUrl" placeholder="https://seo.example.com" dir="ltr" />
-    <label>توکن API</label>
-    <input type="text" id="apiToken" placeholder="از /settings/api-tokens/" dir="ltr" />
-    <div class="actions">
-      <button id="saveBtn">ذخیره</button>
-      <button id="testBtn">تست اتصال</button>
-    </div>
-    <div id="status" class="status"></div>
-  </div>
-
-  <h2>فعالیت اخیر</h2>
-  <div id="list"></div>
-
-  <div class="actions">
-    <button id="clearBtn">پاک‌کردنِ فعالیتِ اخیر</button>
-  </div>
-
+  <header><h1>کلمات مهم</h1><span id="state"></span></header>
+  <a id="update" target="_blank" hidden>نسخهٔ تازهٔ افزونه آماده است؛ دانلود از پنل</a>
+  <button id="start" hidden></button>
+  <div id="list"><p>در حال خواندن از پنل…</p></div>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -70,6 +70,7 @@ def _range(a):
 
 
 def report_create(gate, a):
+    from reports.keywords import add_tracked
     from reports.models import Report, ReportItem
     from tasks.models import Task
     R = Resolver()
@@ -97,13 +98,18 @@ def report_create(gate, a):
         for i, tid in enumerate(ids):
             it = ReportItem.objects.create(report=rep, task_id=tid, order=i)
             journal.note_create(it)
+        # مثلِ ساختِ گزارش در پنل: کلماتِ ستاره‌دار با جایگاهِ خودکارِ همین بازه (keywords: false = نه)
+        kws = add_tracked(rep) if rep.project.track_keyword_rank and a.get('keywords') is not False else []
+        for k in kws:
+            journal.note_create(k)
     bid = b.id
-    return {'id': rep.id, 'title': title, 'items': len(ids), 'batch': bid,
+    return {'id': rep.id, 'title': title, 'items': len(ids), 'keywords': len(kws), 'batch': bid,
             'edit_url': _base(gate) + rep.get_absolute_url()}
 
 
 def report_update(gate, a):
     from core.htmlsan import clean_html
+    from reports.keywords import add_tracked
     from reports.models import Report, ReportItem, ReportKeyword, ReportSection
     from reports.views import _parse_change
     r = Report.objects.filter(pk=a.get('id')).first()
@@ -146,8 +152,18 @@ def report_update(gate, a):
                     setattr(obj, f, str(kw[f] or '')[:200 if f != 'position' else 30])
             if 'change' in kw:
                 obj.change = _parse_change(kw['change'])
+            if 'position' in kw or 'change' in kw:
+                obj.auto = False
             obj.save()
             journal.note_update(obj, kb) if kb else journal.note_create(obj)
+        if a.get('track_keywords'):   # 'starred' یا [متنِ کلمه‌ها] از ردیابیِ رتبه، با جایگاهِ خودکار
+            from seo.match import norm_kw
+            from seo.models import TrackedKeyword
+            tk = a['track_keywords']
+            want = None if tk == 'starred' else {norm_kw(x) for x in tk}
+            ids = None if want is None else [t.id for t in TrackedKeyword.objects.filter(project_id=r.project_id) if norm_kw(t.keyword) in want]
+            for k in add_tracked(r, ids):
+                journal.note_create(k)
         for s in a.get('sections') or []:   # {id?, title, description, delete?}
             obj = r.sections.filter(pk=s['id']).first() if s.get('id') else None
             if obj and s.get('delete'):

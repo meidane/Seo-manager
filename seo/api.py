@@ -1,11 +1,8 @@
 """API‌های JSON بستهٔ سئو — بدون DRF. دو دسته:
 ۱) مدیریتِ کلمات/صفحاتِ ردیابی‌شده (از تبِ «کلمات کلیدی» پروژه، سشنِ کاربرِ لاگین‌شده).
-۲) دریافتِ داده از **افزونهٔ مرورگر** (`rank_ingest`, `tracked_domains`) — با
-   **توکنِ API** (`Authorization: Token xxx`، از `/settings/api-tokens/`)، نه سشن؛
-   چون افزونه از یک fetchِ کراس‌سایت (google.com ← این پلتفرم) صدا می‌زند و
-   SameSite=Lax کوکیِ سشن را در چنین درخواستی نمی‌فرستد. `token_or_login_required`
-   هردو راه را قبول می‌کند تا تست از خودِ مرورگرِ اپ هم کار کند.
-"""
+۲) **افزونهٔ مرورگر** (`tracked_domains`, `ext_queue`, `rank_ingest`) با `ext_token_required`: کلیدِ محدودی که از
+   قبل داخلِ بستهٔ افزونه است (`seo/ext.py`). سشن به‌کار نمی‌آید چون SameSite=Lax کوکی را در fetchِ کراس‌سایت نمی‌فرستد.
+`token_required` = توکنِ کاملِ API (`/settings/api-tokens/`)، برای اتصال‌های دیگر (`connector`)."""
 import json
 from datetime import date
 from functools import wraps
@@ -19,8 +16,12 @@ from django.views.decorators.http import require_http_methods
 
 from accounts.models import APIToken
 from accounts.tenancy import set_current_org
+from core.jalali import parse_jalali
 from projects.models import Project
 
+from projects.access import accessible_project_ids
+
+from .match import find_tracked, norm_kw
 from .models import KeywordRankSnapshot, TrackedKeyword
 
 
@@ -31,30 +32,16 @@ def _body(request):
         return {}
 
 
-def _authenticate_token(request):
+def _authenticate_token(request, scope=''):
     auth = request.META.get('HTTP_AUTHORIZATION', '')
     if not auth.startswith('Token '):
         return None
-    token = APIToken.authenticate(auth[len('Token '):].strip())
+    token = APIToken.authenticate(auth[len('Token '):].strip(), scope)
     if token:
         set_current_org(token.organization)
         request.user = token.user
         token.touch()
     return token
-
-
-def token_or_login_required(view):
-    """برای ویوهای فقط‌خواندنی: `Authorization: Token xxx` (افزونه) یا سشنِ عادی
-    (کاربرِ لاگین‌شده در خودِ اپ، برای تست/دیباگ). GET بودن یعنی مسیرِ سشن نیازی به
-    بررسیِ CSRF ندارد."""
-    @wraps(view)
-    def wrapper(request, *args, **kwargs):
-        if _authenticate_token(request):
-            return view(request, *args, **kwargs)
-        if not request.user.is_authenticated:
-            return JsonResponse({'detail': 'ورود یا توکنِ API لازم است'}, status=401)
-        return view(request, *args, **kwargs)
-    return wrapper
 
 
 def token_required(view):
@@ -151,43 +138,6 @@ def page_star(request):
 
 
 @login_required
-@require_http_methods(['GET'])
-def keyword_tasks(request, pk):
-    """تسک‌های انجام‌شده‌ای که برای این کلمهٔ کلیدی کار شده — جدیدترین اول (کلیک روی
-    ردیفِ کلمه در تبِ کلمات کلیدی)."""
-    from core.jalali import format_jalali
-    from . import rank as seo_rank
-
-    tk = get_object_or_404(TrackedKeyword, pk=pk)
-    tasks = seo_rank.tasks_for_keyword(tk.project, tk.keyword)
-    return JsonResponse({'tasks': [{
-        'id': t.id, 'title': t.title, 'assignee': t.assignee.full_name if t.assignee_id else '',
-        'done_date': format_jalali(t.done_date) if t.done_date else '',
-        'type_label': t.type_label,
-    } for t in tasks]})
-
-
-@login_required
-@require_http_methods(['GET'])
-def page_tasks(request, pk):
-    """تسک‌های انجام‌شده‌ای که این **صفحه/لینک** را ساخته/آپدیت کرده‌اند (کلیک روی
-    ردیفِ تبِ «بر اساس لینک»). `pk` = پروژه، `?url=` صفحه."""
-    from core.jalali import format_jalali
-    from projects.models import Project
-
-    from . import rank as seo_rank
-
-    project = get_object_or_404(Project, pk=pk)
-    url = request.GET.get('url', '')
-    tasks = seo_rank.tasks_for_page(project, url)
-    return JsonResponse({'tasks': [{
-        'id': t.id, 'title': t.title, 'assignee': t.assignee.full_name if t.assignee_id else '',
-        'done_date': format_jalali(t.done_date) if t.done_date else '',
-        'type_label': t.type_label,
-    } for t in tasks]})
-
-
-@login_required
 @require_http_methods(['GET', 'POST'])
 def keyword_history(request, pk):
     """تاریخچهٔ روزانهٔ یک کلمه (۹۰ روزِ اخیر) + امکانِ ثبتِ/اصلاحِ دستیِ یک روز.
@@ -196,72 +146,135 @@ def keyword_history(request, pk):
     if request.method == 'POST':
         data = _body(request)
         try:
-            d = date.fromisoformat(data.get('date', ''))
+            d = parse_jalali(data.get('date', ''))   # شمسی
+            if not d:
+                raise ValueError
             pos = int(data.get('position'))
         except (ValueError, TypeError):
             return JsonResponse({'detail': 'تاریخ/جایگاهِ نامعتبر'}, status=400)
         if pos < 1:
             return JsonResponse({'detail': 'جایگاه باید حداقل ۱ باشد'}, status=400)
         snap, _ = KeywordRankSnapshot.objects.update_or_create(
-            keyword=tk, date=d, defaults={'position': pos})
+            keyword=tk, date=d, defaults={'position': pos, 'source': 'ext'})   # دستی = قطعی؛ سرچ کنسول رویش ننویسد
         return JsonResponse({'ok': True, 'date': str(snap.date), 'position': snap.position})
     snaps = tk.snapshots.order_by('-date')[:90]
     return JsonResponse({'snapshots': [{'date': str(s.date), 'position': s.position} for s in snaps]})
 
 
-# ── ورودیِ داده از افزونهٔ مرورگر ──────────────────────────────────────────
+@login_required
+@require_http_methods(['POST'])
+def keyword_bulk(request):
+    """کارِ گروهی روی ردیف‌های انتخاب‌شده. بدنه: {ids, action: star|unstar|delete}"""
+    data = _body(request)
+    ids = [int(i) for i in data.get('ids') or [] if str(i).isdigit()]
+    qs = TrackedKeyword.objects.filter(pk__in=ids, project_id__in=accessible_project_ids(request))
+    action = data.get('action')
+    if action in ('star', 'unstar'):
+        n = qs.update(is_starred=action == 'star')
+    elif action == 'delete':
+        n = qs.count()
+        qs.delete()
+    else:
+        return JsonResponse({'detail': 'کارِ نامعتبر'}, status=400)
+    return JsonResponse({'ok': True, 'count': n})
 
-@token_or_login_required
+
+# ── افزونهٔ مرورگر (کلیدِ محدودِ `scope='rank'` داخلِ خودِ بسته؛ `seo/ext.py`) ──────
+
+def ext_token_required(view):
+    """توکنِ کامل یا کلیدِ محدودِ افزونه. فقط روی اندپوینت‌های همین بخش بگذار."""
+    @csrf_exempt
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not _authenticate_token(request, 'rank'):
+            return JsonResponse({'detail': 'کلیدِ افزونه دیگر معتبر نیست؛ نسخهٔ تازه را از پنل بگیر'}, status=401)
+        return view(request, *args, **kwargs)
+    return wrapper
+
+
+def _tracked_projects():
+    return list(Project.objects.filter(track_keyword_rank=True).exclude(domain=''))
+
+
+@ext_token_required
 @require_http_methods(['GET'])
 def tracked_domains(request):
-    """دامنه‌هایی که افزونه باید در نتایجِ گوگل زیر نظر بگیرد (پروژه‌های همین سازمان
-    با تیکِ «بررسی رتبه کلمات کلیدی»)."""
-    projects = Project.objects.filter(track_keyword_rank=True).exclude(domain='')
+    """دامنه‌هایی که افزونه باید در نتایجِ گوگل زیر نظر بگیرد + نسخهٔ تازهٔ افزونه (برای پیامِ «به‌روزرسانی»)."""
+    from .ext import source_version
     return JsonResponse({
-        'domains': [{'project': p.id, 'domain': _normalize_host(p.domain)} for p in projects],
+        'domains': [{'project': p.id, 'name': p.name, 'domain': _normalize_host(p.domain)} for p in _tracked_projects()],
+        'version': source_version(),
     })
 
 
-@csrf_exempt
-@token_required
-@require_http_methods(['POST'])
-def rank_ingest(request):
-    """ثبتِ یک مشاهدهٔ افزونه از نتایجِ گوگل. بدنه: {url, keyword, position, date?}.
-    اگر دامنهٔ `url` به هیچ پروژهٔ ردیابی‌شده‌ای نخورد، بی‌سروصدا نادیده گرفته می‌شود
-    (افزونه در هر سرچی این را صدا می‌زند، نه فقط برای سایت‌های ما).
-    در یک روز فقط یک رکورد برای هر کلمه می‌ماند — سرچِ جدیدترِ همان روز جایگزین می‌شود."""
-    data = _body(request)
-    url = (data.get('url') or '').strip()
-    keyword = (data.get('keyword') or '').strip()
-    try:
-        position = int(data.get('position'))
-    except (TypeError, ValueError):
-        return JsonResponse({'detail': 'جایگاهِ نامعتبر'}, status=400)
-    if not url or not keyword or position < 1:
-        return JsonResponse({'detail': 'url، keyword و position لازم است'}, status=400)
-    try:
-        d = date.fromisoformat(data['date']) if data.get('date') else date.today()
-    except (ValueError, TypeError):
-        d = date.today()
+@ext_token_required
+@require_http_methods(['GET'])
+def ext_queue(request):
+    """کلماتِ مهم (ستاره‌دار) برای بررسیِ امروز — اول آن‌ها که امروز با افزونه دیده نشده‌اند، قدیمی‌ترین بررسی اول."""
+    from django.db.models import Max, Q
+    today = date.today()
+    pids = {p.id: p for p in _tracked_projects()}
+    tks = list(TrackedKeyword.objects.filter(is_starred=True, project_id__in=pids)
+               .annotate(seen=Max('snapshots__date', filter=Q(snapshots__source='ext'))))
+    tks.sort(key=lambda t: (t.seen == today, t.seen or date.min, t.project_id, t.keyword))
+    out, dup = [], set()
+    for t in tks:
+        k = (t.project_id, norm_kw(t.keyword))
+        if k in dup:
+            continue
+        dup.add(k)
+        out.append({'id': t.id, 'keyword': t.keyword, 'project': pids[t.project_id].name,
+                    'domain': _normalize_host(pids[t.project_id].domain), 'today': t.seen == today,
+                    'days': (today - t.seen).days if t.seen else None})
+    return JsonResponse({'items': out})
 
+
+def _save_rank(projects, tracked, keyword, url, position, d):
+    """یک مشاهده → {project, keyword_id, position, prev, change, starred} یا None اگر دامنه مالِ ما نیست."""
     host = _normalize_host(url)
-    project = next(
-        (p for p in Project.objects.filter(track_keyword_rank=True).exclude(domain='')
-         if host == _normalize_host(p.domain) or host.endswith('.' + _normalize_host(p.domain))),
-        None)
+    project = next((p for p in projects if host == _normalize_host(p.domain)
+                    or host.endswith('.' + _normalize_host(p.domain))), None)
     if not project:
-        return JsonResponse({'matched': False})
-
-    from .match import find_tracked
-    tk = find_tracked(project, keyword, url)   # نشانی/کلمهٔ نرمال‌شده → همان کلمهٔ تسک، نه رکوردِ تکراری
+        return None
+    if project.id not in tracked:
+        tracked[project.id] = list(TrackedKeyword.all_objects.filter(project=project))
+    tk = find_tracked(project, keyword, url, tracked[project.id])   # نشانی/کلمهٔ نرمال‌شده → همان کلمهٔ تسک، نه رکوردِ تکراری
     if tk is None:
-        tk = TrackedKeyword.objects.create(project=project, page_url=url, keyword=keyword, is_manual=False, is_starred=False)
+        tk = TrackedKeyword.objects.create(project=project, page_url=url[:500], keyword=keyword[:255], is_manual=False, is_starred=False)
+        tracked[project.id].append(tk)
+    prev = tk.snapshots.filter(date__lt=d).order_by('-date').values_list('position', flat=True).first()
     snap = KeywordRankSnapshot.objects.filter(keyword=tk, date=d).first()
     if snap and snap.source == 'ext' and snap.position <= position:
-        pass   # همان روز: بهترین جایگاهِ افزونه می‌ماند (چند نتیجه از یک سایت در یک صفحه)
-    elif snap:
-        snap.position, snap.seen_url, snap.source = position, url[:500], 'ext'
-        snap.save(update_fields=['position', 'seen_url', 'source'])
+        position = snap.position   # همان روز: بهترین جایگاهِ افزونه می‌ماند (چند نتیجه از یک سایت در یک صفحه)
     else:
-        KeywordRankSnapshot.objects.create(keyword=tk, date=d, position=position, seen_url=url[:500], source='ext')
-    return JsonResponse({'matched': True, 'project': project.id, 'keyword_id': tk.id})
+        KeywordRankSnapshot.objects.update_or_create(
+            keyword=tk, date=d, defaults={'position': position, 'seen_url': url[:500], 'source': 'ext'})
+    return {'project': project.id, 'keyword_id': tk.id, 'position': position, 'prev': prev,
+            'change': prev - position if prev else None, 'starred': tk.is_starred}
+
+
+@ext_token_required
+@require_http_methods(['POST'])
+def rank_ingest(request):
+    """ثبتِ مشاهدهٔ افزونه. بدنه: {keyword, results: [{url, position}]} (یک درخواست برای هر صفحهٔ نتایج)
+    یا قالبِ نسخهٔ قدیمی {url, keyword, position}. دامنهٔ ناآشنا بی‌سروصدا نادیده گرفته می‌شود."""
+    data = _body(request)
+    keyword = str(data.get('keyword') or '').strip()
+    single = 'results' not in data
+    rows = [data] if single else data['results']
+    if not keyword or not isinstance(rows, list):
+        return JsonResponse({'detail': 'url، keyword و position لازم است'}, status=400)
+    clean = []
+    for r in rows[:50]:
+        try:
+            url, pos = str(r.get('url') or '').strip(), int(r.get('position'))
+        except (TypeError, ValueError, AttributeError):
+            return JsonResponse({'detail': 'جایگاهِ نامعتبر'}, status=400)
+        if not url or not 1 <= pos <= 1000:
+            return JsonResponse({'detail': 'url، keyword و position لازم است'}, status=400)
+        clean.append((url, pos))
+    projects, tracked, today = _tracked_projects(), {}, date.today()
+    out = [_save_rank(projects, tracked, keyword, url, pos, today) for url, pos in clean]
+    if single:
+        return JsonResponse({'matched': bool(out[0]), **(out[0] or {})})
+    return JsonResponse({'results': out})

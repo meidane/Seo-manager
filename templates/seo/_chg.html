@@ -1,0 +1,1 @@
+{% load seo_extras %}{% if v is not None %}<span class="chg {% if v > 0 %}up{% elif v < 0 %}down{% endif %}">{% if v > 0 %}▲ {{ v|fa_digits }}{% elif v < 0 %}▼ {{ v|cut:"-"|fa_digits }}{% else %}بدونِ تغییر{% endif %}</span>{% endif %}

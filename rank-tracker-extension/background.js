@@ -1,85 +1,44 @@
-// ============================================================
-// Rank Tracker — Background Service Worker
-// تنها جایی که با بک‌اندِ پلتفرم صحبت می‌کند (توکنِ API را اینجا نگه می‌داریم،
-// نه در content.js که در صفحه‌ی گوگل اجرا می‌شود).
-// ============================================================
+// تنها جایی که با پنل حرف می‌زند؛ کلید هیچ‌وقت به صفحهٔ گوگل (content.js) نمی‌رسد.
+importScripts("config.js");
 
-const SETTINGS_KEY = "rankTrackerSettings"; // { apiBaseUrl, apiToken }
-const CACHE_TTL_MS = 10 * 60 * 1000; // ۱۰ دقیقه — تا هر سرچ یک درخواستِ جدا نزند
+const CACHE_MS = 10 * 60 * 1000;
 
-let domainsCache = null;
-let domainsCacheAt = 0;
-
-async function getSettings() {
-  const s = await chrome.storage.local.get(SETTINGS_KEY);
-  const cfg = s[SETTINGS_KEY] || {};
-  return {
-    apiBaseUrl: (cfg.apiBaseUrl || "").trim().replace(/\/+$/, ""),
-    apiToken: (cfg.apiToken || "").trim(),
-  };
-}
-
-async function apiFetch(path, options) {
-  const { apiBaseUrl, apiToken } = await getSettings();
-  if (!apiBaseUrl || !apiToken) return { ok: false, error: "not_configured" };
+async function api(path, body) {
+  if (!RT_CONFIG.panel || !RT_CONFIG.key) return { ok: false, error: "config" };
   try {
-    const res = await fetch(apiBaseUrl + path, {
-      ...options,
-      headers: {
-        Authorization: `Token ${apiToken}`,
-        ...(options && options.headers),
-      },
+    const res = await fetch(RT_CONFIG.panel + "/seo/api/" + path, {
+      method: body ? "POST" : "GET",
+      headers: { Authorization: "Token " + RT_CONFIG.key, ...(body && { "Content-Type": "application/json" }) },
+      body: body && JSON.stringify(body),
+      credentials: "omit",
     });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: `http_${res.status}`, detail: data.detail };
-    return { ok: true, data };
+    const data = await res.json().catch(() => null);
+    if (res.status === 401) return { ok: false, error: "key" };
+    return res.ok && data ? { ok: true, data } : { ok: false, error: "server" };
   } catch (e) {
     return { ok: false, error: "network" };
   }
 }
 
-async function getTrackedDomains(force) {
-  const now = Date.now();
-  if (!force && domainsCache && now - domainsCacheAt < CACHE_TTL_MS) {
-    return { ok: true, data: domainsCache };
-  }
-  const r = await apiFetch("/seo/api/tracked-domains/", { method: "GET" });
-  if (r.ok) {
-    domainsCache = r.data;
-    domainsCacheAt = now;
-  }
+// service worker مدام خاموش می‌شود؛ کش باید در storage باشد نه حافظه
+async function domains(force) {
+  const { dom } = await chrome.storage.local.get("dom");
+  if (!force && dom && dom.key === RT_CONFIG.key && Date.now() - dom.at < CACHE_MS) return { ok: true, data: dom.data };
+  const r = await api("tracked-domains/");
+  if (r.ok) await chrome.storage.local.set({ dom: { at: Date.now(), key: RT_CONFIG.key, data: r.data } });
   return r;
 }
 
-async function reportRank(payload) {
-  return apiFetch("/seo/api/rank-ingest/", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-}
+const HANDLERS = {
+  DOMAINS: (m) => domains(m.force),
+  QUEUE: () => api("ext/queue/"),
+  RANK: (m) => api("rank-ingest/", m.payload),
+  INFO: async () => ({ ok: true, data: { org: RT_CONFIG.org, panel: RT_CONFIG.panel, version: chrome.runtime.getManifest().version } }),
+};
 
-async function pushRecent(entry) {
-  const { recent = [] } = await chrome.storage.local.get("recent");
-  recent.unshift({ ...entry, at: Date.now() });
-  await chrome.storage.local.set({ recent: recent.slice(0, 30) });
-}
-
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg.type === "GET_TRACKED_DOMAINS") {
-    getTrackedDomains(false).then(sendResponse);
-    return true;
-  }
-  if (msg.type === "TEST_CONNECTION") {
-    getTrackedDomains(true).then(sendResponse);
-    return true;
-  }
-  if (msg.type === "REPORT_RANK") {
-    reportRank(msg.payload).then((r) => {
-      pushRecent({ ...msg.payload, ok: r.ok, matched: r.data && r.data.matched });
-      sendResponse(r);
-    });
-    return true;
-  }
-  return false;
+chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  const h = HANDLERS[msg.type];
+  if (!h) return false;
+  h(msg).then(reply);
+  return true;
 });

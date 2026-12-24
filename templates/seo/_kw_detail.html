@@ -1,0 +1,21 @@
+{% load seo_extras %}{% comment %}زیرِ ردیفِ یک کلمه (`tk`) یا یک صفحه (`page_url`) در تبِ کلمات کلیدی.{% endcomment %}
+<div class="kwt-x">
+  {% if tk %}
+  <div class="kwt-xc">
+    <h4>روندِ جایگاه{% if best %} <small>بهترین: {{ best|fa_digits }}</small>{% endif %}</h4>
+    {% if chart %}<div class="kwt-chart">{{ chart }}</div>{% else %}<p class="zero">برای نمودار حداقل دو روز داده لازم است.</p>{% endif %}
+    <div class="kwt-hist">{% for s in snaps %}<label><span>{{ s.date|jalali }}</span><input class="input" type="text" inputmode="numeric" dir="ltr" value="{{ s.position }}" data-kwt-day="{{ s.date|jalali }}" aria-label="جایگاه در {{ s.date|jalali }}"></label>{% endfor %}</div>
+    <div class="kwt-new"><input class="input jdate" data-kwt-nd dir="ltr" value="{{ today|jalali }}" aria-label="تاریخ"><input class="input" data-kwt-np inputmode="numeric" dir="ltr" placeholder="جایگاه" aria-label="جایگاه"><button type="button" class="btn btn-sm" data-kwt-addday="{{ tk.pk }}">ثبتِ جایگاه</button></div>
+  </div>
+  {% endif %}
+  <div class="kwt-xc">
+    <h4>تسک‌های انجام‌شده</h4>
+    {% for t in tasks %}<button type="button" class="kwt-task" data-open-task="{{ t.id }}"><b>{{ t.title }}</b><small>{{ t.type_label }}{% if t.assignee %}، {{ t.assignee.full_name }}{% endif %}{% if t.done_date %}، {{ t.done_date|jalali }}{% endif %}</small></button>{% empty %}<p class="zero">هنوز تسکِ انجام‌شده‌ای ثبت نشده.</p>{% endfor %}
+    <h4>ویرایش</h4>
+    <form class="kwt-ed" {% if tk %}data-kwt-edit="{{ tk.pk }}"{% else %}data-kwt-rename="{{ page_url }}"{% endif %}>
+      {% if tk %}<label>کلمه<input class="input" name="keyword" value="{{ tk.keyword }}" required></label>{% endif %}
+      <label>لینکِ صفحه<input class="input" name="page_url" dir="ltr" value="{% if tk %}{{ tk.page_url }}{% else %}{{ page_url }}{% endif %}" required></label>
+      <div class="kwt-eda"><button class="btn btn-sm btn-p">ذخیره</button><a class="btn btn-sm" href="{% if tk %}{{ tk.page_url }}{% else %}{{ page_url }}{% endif %}" target="_blank" rel="noopener">بازکردنِ صفحه ↗</a>{% if tk %}<button type="button" class="btn btn-sm" data-kwt-del="{{ tk.pk }}">حذفِ کلمه</button>{% endif %}</div>
+    </form>
+  </div>
+</div>

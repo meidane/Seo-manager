@@ -378,7 +378,7 @@ class APITokenListView(LoginRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         org = _require(self.request, 'manage_api_tokens')
-        ctx['tokens'] = org.api_tokens.select_related('user').all()
+        ctx['tokens'] = org.api_tokens.filter(scope='').select_related('user')
         ctx['page_title'] = 'توکن‌های API'
         return ctx
 

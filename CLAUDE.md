@@ -82,13 +82,15 @@
 | بازه‌ی زمانی (نوارِ واحد بالای هر جدول/بخش، **نه در ناو**) | `core/daterange.py: DateRangeMixin`(حالت‌مند) + `optional_range`(اختیاری) + `bar_context`(کلیدهای واحد) → پارشالِ `templates/components/_daterange_bar.html` (`{% include %}` هرجا لازم بود) |
 | کاتالوگِ ستون‌های قابل‌سفارشی‌سازی (تسک/پروژه/همکار) | `core/columns.py: get_catalog/get_columns/cell_value` + `core/models.py: ColumnConfig` + تگ `{% column_cell %}` |
 | ستون‌های دیده‌شونده‌ی جدولِ تسک (عمومی همیشه، سفارشیِ نوع فقط با فیلترِ نوع) | `core/columns.py: visible_task_columns(type_def_id)` — لیست/لودِ تنبل/بردِ سئو |
-| اتصالِ اپ/افزونهٔ بیرونی/AI به API | **توکنِ API** (`accounts.APIToken`، هدرِ `Authorization: Token xxx`، از `/settings/api-tokens/`) — نه سشن+کوکی؛ SameSite=Lax کوکیِ سشن را در fetchِ کراس‌سایتِ افزونه نمی‌فرستد. الگو: `seo/api.py: token_required` / `token_or_login_required`. |
+| اتصالِ اپ/افزونهٔ بیرونی/AI به API | **توکنِ API** (`accounts.APIToken`، هدرِ `Authorization: Token xxx`، از `/settings/api-tokens/`) — نه سشن+کوکی؛ SameSite=Lax کوکیِ سشن را در fetchِ کراس‌سایتِ افزونه نمی‌فرستد. الگو: `seo/api.py: token_required`. |
 | نوشتنِ MCPِ پنل + لاگ/بازگردانی (هر تغییر در یک «دسته»، همه‌یا‌هیچ؛ برچسبِ MCP در تاریخچهٔ تسک) | `mcpgate/journal.py: Batch/snap/note_*/undo` + `MCPBatch/MCPChange` (`tasks.history.record` خودش از `current_batch()` می‌فهمد) — ابزارِ نویسندهٔ جدید فقط داخلِ `with journal.Batch(...)` |
 | پیشنهادِ پروژه/بابت/توضیحِ تراکنش (ماندگار؛ حافظه یا MCP؛ یک تأیید برای هر سه ستون) | `finance.models.TxSuggestion` + `finance/tx_suggest.py: persist_memory/rereview_all/apply_suggestion` (`suggestions_for` = موتورِ حافظه) |
 | اتصالِ ChatGPT/Claude به سایت‌ها از راهِ پنل (MCP سرورِ خودِ پنل) | `mcpgate/` (`tools.py: TOOLS/run` + `wp.py: request/mcp`) — توکن در آدرس، نه `APIToken` (باید همیشه قابلِ نمایش باشد) |
 | همگام‌سازیِ برنامهٔ دسکتاپِ ChatGPT-WP (داده/فایل‌ها، بینِ چند کامپیوتر) | پنل: `connector/` (انبار + API توکنی) · برنامه: `chatgpt-connector/plugin/server/sync.mjs` (ادغام) |
 | تشخیصِ پروژه/نوع و انتخابِ اسکیل‌های لازم (MCP + تبِ پروژه + آزمایشِ تشخیص) / متنِ «اجباری»ِ MCP | `skills/text.py: detect/select/must_use_text` (+ `mcpgate/views._instructions`) |
 | دادهٔ سرچ کنسولِ صفحه/تسک/پروژه (کارتِ تسک، تبِ پروژه، MCP) | `gsc/analysis.py` + فرانت `static/js/gsc.js` (`window.GSC`) |
+| بستهٔ افزونهٔ رتبه + کلیدِ محدودش (نصب بدونِ توکن) | `seo/ext.py` (`APIToken.scope='rank'`، `seo/api.py: ext_token_required`) |
+| جایگاهِ کلمات در گزارش (خودکار/دستی) | `reports/keywords.py` + `seo/rank.py: report_positions` |
 | گروه‌بندی نوع در گزارش | `reports/models.py: BUCKETS` |
 | فیلدهای قابل‌نمایش به مشتری | `reports/models.py: CLIENT_FIELDS` + `Report.visible_fields` |
 | پاکسازی HTML ادیتور | `core/htmlsan.py: clean_html` |

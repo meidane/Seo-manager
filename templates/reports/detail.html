@@ -102,23 +102,17 @@
     <div style="padding:12px 14px"><textarea id="r-desc" class="rich-editor" rows="6">{{ report.description }}</textarea></div>
   </section>
 
-  {# ── جایگاهِ کلماتِ کلیدی (بعداً به بخشِ track وصل می‌شود) ── #}
+  {# ── جایگاهِ کلماتِ کلیدی: خودکار از ردیابیِ رتبه، قابلِ ویرایش همین‌جا (reports/keywords.py) ── #}
   <section class="card glass">
     <div class="card-h"><h3>جایگاهِ کلماتِ کلیدی</h3>
-      <div class="side-c"><span class="tag t-mute" title="فعلاً دستی؛ بعداً به بخشِ ردیابیِ کلمات کلیدی و افزونهٔ کروم وصل می‌شود">دستی</span></div>
+      <div class="side-c">
+        <button type="button" class="btn btn-sm" id="kw-refresh" title="ردیف‌های خودکار با تازه‌ترین جایگاه پر می‌شوند؛ ردیفِ دستی عوض نمی‌شود">{% icon 'refresh' %} تازه‌سازی</button>
+        <button type="button" class="btn btn-sm btn-p" id="kw-pick">{% icon 'star-solid' %} انتخاب از کلماتِ پروژه</button>
+      </div>
     </div>
-    <div style="padding:10px 14px">
-      <table class="tsheet" id="kw-table"><thead><tr><th>کلمهٔ کلیدی</th><th style="width:130px">جایگاه</th><th style="width:44px"></th></tr></thead>
-        <tbody id="kw-body">
-          {% for kw in keywords %}
-          <tr data-kw="{{ kw.id }}"><td><span class="rep-grip" draggable="true" title="جابه‌جایی">⠿</span><input class="input cf-inline kw-word" value="{{ kw.keyword }}" style="width:calc(100% - 22px)"></td>
-            <td><input class="input cf-inline kw-pos" dir="ltr" value="{{ kw.position }}"></td>
-            <td><button class="mini kw-del" type="button">×</button></td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      <button class="btn btn-sm" id="kw-add" style="margin-top:8px">＋ افزودن کلمه</button>
-    </div>
+    <div class="tscroll"><table class="rep-edit rk-t"{% if not keywords %} hidden{% endif %} id="kw-table"><thead><tr><th>کلمه</th><th class="ri-c">جایگاه</th><th class="ri-c">تغییر</th><th>یادداشت</th><th>منبع</th><th></th></tr></thead>
+      <tbody id="kw-body">{% for kw in keywords %}{% include "reports/_kw_row.html" %}{% endfor %}</tbody></table></div>
+    <div class="rk-f"><button type="button" class="btn btn-sm" id="kw-add">＋ کلمهٔ دستی</button><span class="zero">با ویرایشِ جایگاه یا تغییر، همان ردیف دستی می‌شود و دیگر خودکار عوض نمی‌شود.</span></div>
   </section>
 
   {# ── سکشن‌های سفارشی (عنوان + توضیحات؛ «افزودن سکشن و نمودار») ── #}
@@ -192,7 +186,8 @@ async function saveReport({silent=false}={}){
       description: ta?ta.value:'' };
   });
   const keywords=[...document.querySelectorAll('tr[data-kw]')].map(tr=>({
-    id:+tr.dataset.kw, keyword:tr.querySelector('.kw-word').value, position:tr.querySelector('.kw-pos').value }));
+    id:+tr.dataset.kw, keyword:tr.querySelector('.kw-word').value, position:tr.querySelector('.kw-pos').value,
+    change:tr.querySelector('.kw-change').value, note:tr.querySelector('.kw-note').value }));
   const sections=[...document.querySelectorAll('.sec-item')].map(el=>({
     id:+el.dataset.sec, title:el.querySelector('.sec-title').value, description:el.querySelector('.sec-desc').value }));
   const res=await App.fetchJSON(`/reports/api/${RID}/save-all/`,{method:'POST',body:{
@@ -329,17 +324,40 @@ document.getElementById('r-settings').onclick=()=>{
 
 // ── جایگاهِ کلماتِ کلیدی ──
 (function(){
-  const body=document.getElementById('kw-body');
-  document.getElementById('kw-add').onclick=async()=>{
-    const d=await App.fetchJSON(`/reports/api/${RID}/keywords/`,{method:'POST',body:{keyword:'',position:''}});
-    const tr=document.createElement('tr'); tr.dataset.kw=d.id;
-    tr.innerHTML=`<td><span class="rep-grip" draggable="true" title="جابه‌جایی">⠿</span><input class="input cf-inline kw-word" value="" style="width:calc(100% - 22px)"></td><td><input class="input cf-inline kw-pos" dir="ltr" value=""></td><td><button class="mini kw-del" type="button">×</button></td>`;
-    body.appendChild(tr); tr.querySelector('.kw-word').focus();
+  const body=document.getElementById('kw-body'), table=document.getElementById('kw-table'), base=`/reports/api/${RID}/keywords/`;
+  const sync=()=>{ table.hidden=!body.children.length; };
+  const put=html=>{ body.insertAdjacentHTML('beforeend',html); sync(); };
+  const post=(u,b)=>App.fetchJSON(base+u,{method:'POST',body:b||{}});
+  document.getElementById('kw-add').onclick=async()=>{ const d=await post('',{keyword:'',position:''}); put(d.html); body.lastElementChild.querySelector('.kw-word').focus(); };
+  document.getElementById('kw-refresh').onclick=async()=>{
+    await saveReport({silent:true});   // ویرایشِ ذخیره‌نشده اول دستی شود تا رویش نوشته نشود
+    const d=await post('refresh/'); d.rows.forEach(swap); App.toast(d.rows.length?'جایگاه‌ها تازه شد':'ردیفِ خودکاری در گزارش نیست',d.rows.length?'ok':'warn');
   };
+  function swap(r){ const tr=body.querySelector(`tr[data-kw="${r.id}"]`); if(tr) tr.outerHTML=r.html; }
+  document.getElementById('kw-pick').onclick=async()=>{
+    await saveReport({silent:true});
+    const r=await fetch(base+'pick/',{credentials:'same-origin'}); if(!r.ok) return App.toast('باز نشد؛ دوباره بزن','err');
+    App.openModal(await r.text());
+    const m=document.querySelector('.kwp'), add=document.querySelector('[data-kwp-add]'); if(!add) return;
+    const rows=[...m.querySelectorAll('.kwp-r')], on=()=>rows.map(x=>x.querySelector('input')).filter(c=>c.checked&&!c.disabled);
+    const n=()=>{ const k=on().length; add.disabled=!k; add.textContent=k?`افزودنِ ${k} کلمه`:'کلمه‌ای انتخاب نشده'; };
+    m.addEventListener('change',n);
+    m.querySelector('[data-kwp-q]').oninput=e=>{ const q=e.target.value.trim(); rows.forEach(x=>{ x.hidden=q&&!x.textContent.includes(q); }); };
+    const set=f=>{ rows.forEach(x=>{ const c=x.querySelector('input'); if(!c.disabled) c.checked=f(x); }); n(); };
+    m.querySelector('[data-kwp-star]').onclick=()=>set(x=>x.dataset.star==='1');
+    m.querySelector('[data-kwp-none]').onclick=()=>set(()=>false);
+    add.onclick=async()=>{ const d=await post('pick/',{ids:on().map(c=>c.value)}); App.closeModal(); put(d.html); App.toast(`${d.added} کلمه اضافه شد`,'ok'); };
+    n();
+  };
+  body.addEventListener('input',e=>{   // جایگاه/تغییر دستی شد
+    if(!e.target.matches('.kw-pos,.kw-change')) return;
+    const s=e.target.closest('tr').querySelector('[data-kw-src]');
+    if(s) s.outerHTML=`<button type="button" class="tag t-mute" data-kw-auto title="بزن تا دوباره خودکار شود">${App.icon('refresh')} دستی</button>`;
+  });
   body.addEventListener('click',async e=>{
-    const del=e.target.closest('.kw-del'); if(!del)return;
-    const tr=del.closest('tr[data-kw]');
-    await App.fetchJSON(`/reports/api/keywords/${tr.dataset.kw}/`,{method:'DELETE'}); tr.remove();
+    const tr=e.target.closest('tr[data-kw]'); if(!tr) return;
+    if(e.target.closest('[data-kw-auto]')){ await saveReport({silent:true}); (await post('refresh/',{id:+tr.dataset.kw})).rows.forEach(swap); return; }
+    if(e.target.closest('.kw-del')){ await App.fetchJSON(`/reports/api/keywords/${tr.dataset.kw}/`,{method:'DELETE'}); tr.remove(); sync(); }
   });
 })();
 

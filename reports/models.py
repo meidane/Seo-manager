@@ -356,12 +356,10 @@ class ReportSection(models.Model):
 
 
 class ReportKeyword(models.Model):
-    """جایگاهِ یک کلمهٔ کلیدی در گزارش (فعلاً دستی).
+    """جایگاهِ یک کلمهٔ کلیدی در گزارش — خودکار از ردیابیِ رتبه یا دستی (`reports/keywords.py`).
 
-    **اتصالِ آینده (خواستِ صریحِ کاربر):** این سکشن باید به بخشِ ردیابیِ کلماتِ کلیدی
-    (`seo/models.py` + افزونهٔ مرورگر `seo/api.py`) وصل شود — جایگاه‌های گزارش ↔ تسک‌ها
-    ↔ رپورتاژ ↔ اکستنشن با **هیستوریِ** جایگاه. فعلاً `position` دستی پر می‌شود؛ بعداً
-    از منبعِ واحدِ `seo/rank.py` می‌آید. جزئیات: `reports/CLAUDE.md`.
+    `tracked` = کلمهٔ ردیابی‌شده؛ `auto=True` یعنی جایگاه/تغییر از `seo.rank.report_positions` می‌آید و با
+    تازه‌سازی به‌روز می‌شود؛ اولین ویرایشِ دستیِ جایگاه/تغییر آن را `False` می‌کند تا دیگر رویش نوشته نشود.
     """
     report = models.ForeignKey(Report, verbose_name='گزارش', on_delete=models.CASCADE, related_name='keywords')
     keyword = models.CharField('کلمهٔ کلیدی', max_length=200)
@@ -369,6 +367,9 @@ class ReportKeyword(models.Model):
     # تغییرِ جایگاه (اختیاری): عددِ علامت‌دار — مثبت=بهبود (▲ سبز)، منفی=افت (▼ قرمز)، ۰=بدون تغییر
     change = models.IntegerField('تغییر جایگاه', null=True, blank=True)
     note = models.CharField('یادداشت', max_length=200, blank=True)  # اختیاری
+    tracked = models.ForeignKey('seo.TrackedKeyword', verbose_name='کلمهٔ ردیابی‌شده', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    auto = models.BooleanField('خودکار', default=False)
+    as_of = models.DateField('تاریخِ جایگاه', null=True, blank=True)
     order = models.PositiveIntegerField('ترتیب', default=0)
 
     @property

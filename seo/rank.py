@@ -8,9 +8,11 @@ from datetime import date, timedelta
 
 from django.utils.html import format_html
 
+from .match import norm_kw
 from .models import KeywordRankSnapshot
 
 PERIOD_CHOICES = [(30, '۳۰ روز'), (90, '۹۰ روز'), (180, '۱۸۰ روز')]
+REPORT_GRACE = 10  # روز
 SPARK_DAYS = 90  # «نمودار کوچک ۳ ماه اخیر» — همیشه ثابت، مستقل از انتخاب بازه
 
 
@@ -48,22 +50,28 @@ def sparkline_svg(points, width=90, height=24):
     xs = [round(i / (n - 1) * width, 1) for i in range(n)]
     ys = [round(2 + (p - lo) / span * (height - 4), 1) for p in positions]
     path = ' '.join(f'{x},{y}' for x, y in zip(xs, ys))
-    color = '#6FE3C4' if positions[-1] <= positions[0] else '#FF9AAB'
+    cls = 'up' if positions[-1] <= positions[0] else 'down'
     return format_html(
-        '<svg viewBox="0 0 {} {}" class="rk-spark" preserveAspectRatio="none">'
-        '<polyline points="{}" fill="none" stroke="{}" stroke-width="1.6"/></svg>',
-        width, height, path, color)
+        '<svg viewBox="0 0 {} {}" class="rk-spark {}" preserveAspectRatio="none">'
+        '<polyline points="{}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>',
+        width, height, cls, path)
+
+
+def _since(prev_start):
+    """شروعِ خواندنِ اسنپ‌شات‌ها: هم نمودارِ ۳ماهه را بپوشاند هم کلِ «بازهٔ قبل» را (وگرنه تغییرِ ۹۰/۱۸۰ روز همیشه خالی می‌ماند)."""
+    return min(date.today() - timedelta(days=SPARK_DAYS - 1), prev_start)
 
 
 def _series_by_keyword(project, since):
-    """{keyword_id: {date: position}} برای همهٔ کلماتِ پروژه از `since` به بعد — یک کوئری."""
+    """({keyword_id: {date: position}}, {keyword_id: (آخرین تاریخ، منبع)}) از `since` به بعد — یک کوئری."""
     rows = KeywordRankSnapshot.objects.filter(
         keyword__project=project, date__gte=since,
-    ).values_list('keyword_id', 'date', 'position')
-    out = defaultdict(dict)
-    for kid, d, pos in rows:
+    ).order_by('date').values_list('keyword_id', 'date', 'position', 'source')
+    out, last = defaultdict(dict), {}
+    for kid, d, pos, src in rows:
         out[kid][d] = pos
-    return out
+        last[kid] = (d, src)
+    return out, last
 
 
 def _keyword_planned_dates(project):
@@ -79,42 +87,76 @@ def _keyword_planned_dates(project):
             if not f.track_keyword_rank:
                 continue
             for kw in (t.custom or {}).get(f.key) or []:
-                out[kw] = t.planned_date
+                out[norm_kw(kw)] = t.planned_date
     return out
 
 
 def keyword_rows(project, period_days):
-    """ردیف‌های تبِ «بر اساس کلمه کلیدی»."""
+    """ردیف‌های جدولِ کلمات (مهم‌ها اول، بعد بهترین جایگاه). تعدادِ کوئری ثابت است، مستقل از تعدادِ کلمه."""
     start, end, prev_start, prev_end = _windows(period_days)
-    since = date.today() - timedelta(days=SPARK_DAYS - 1)
-    series = _series_by_keyword(project, since)
-    planned_dates = _keyword_planned_dates(project)
+    since = _since(prev_start)
+    spark_from = date.today() - timedelta(days=SPARK_DAYS - 1)
+    series, last = _series_by_keyword(project, since)
+    planned = _keyword_planned_dates(project)
+    kws = list(project.tracked_keywords.all())
+    targets = {k.id: planned[norm_kw(k.keyword)] for k in kws if planned.get(norm_kw(k.keyword))}
+    # تسکِ قدیمی‌تر از بازه: رکوردِ نزدیکِ آن تاریخ هم لازم است (یک کوئری برای همه)
+    old = defaultdict(dict)
+    need = [i for i, d in targets.items() if d < since]
+    if need:
+        for kid, d, pos in KeywordRankSnapshot.objects.filter(
+                keyword_id__in=need, date__lt=since).values_list('keyword_id', 'date', 'position'):
+            old[kid][d] = pos
     rows = []
-    for kw in project.tracked_keywords.all():
+    for kw in kws:
         by_date = series.get(kw.id, {})
-        points = sorted(by_date.items())
-        last_position = points[-1][1] if points else None
+        points = sorted((d, p) for d, p in by_date.items() if d >= spark_from)
         cur = _window_position(by_date, start, end)
         prev = _window_position(by_date, prev_start, prev_end)
-        change = (prev - cur) if (cur is not None and prev is not None) else None
-        target_date = planned_dates.get(kw.keyword)
+        seen, src = last.get(kw.id, (None, ''))
         rows.append({
-            'id': kw.id, 'keyword': kw.keyword, 'page_url': kw.page_url,
+            'id': kw.id, 'keyword': kw.keyword, 'page_url': kw.page_url, 'path': _path(kw.page_url),
             'is_starred': kw.is_starred, 'is_manual': kw.is_manual,
-            'last_position': last_position, 'change': change,
+            'last_position': by_date[seen] if seen else None, 'last_date': seen, 'last_source': src,
+            'change': (prev - cur) if (cur is not None and prev is not None) else None,
             'spark': sparkline_svg(points),
-            'progress': rank_progress(kw, target_date) if target_date else None,
+            'progress': _progress({**old.get(kw.id, {}), **by_date}, targets[kw.id]) if kw.id in targets else None,
         })
-    rows.sort(key=lambda r: (not r['is_starred'], r['last_position'] if r['last_position'] is not None else 9999))
+    rows.sort(key=lambda r: (not r['is_starred'], r['last_position'] if r['last_position'] is not None else 9999, r['keyword']))
     return rows
 
 
-def nearest_snapshot(tracked_keyword, target_date):
-    """نزدیک‌ترین رکوردِ جایگاه به `target_date` (چه قبل چه بعد، هرکدام نزدیک‌تر بود)."""
-    snaps = list(tracked_keyword.snapshots.all())
-    if not snaps:
-        return None
-    return min(snaps, key=lambda s: abs((s.date - target_date).days))
+def _path(url):
+    """نشانیِ کوتاه و خوانا برای نمایش: مسیرِ decode‌شده بدونِ دامنه."""
+    from urllib.parse import unquote, urlsplit
+    p = urlsplit(url or '')
+    return unquote(p.path or '/').rstrip('/') or 'صفحهٔ اصلی'
+
+
+def report_positions(tracked_ids, d_from, d_to):
+    """جایگاه برای یک بازهٔ گزارش → {keyword_id: {position, change, date, source}} (بدونِ داده = نیست).
+
+    جایگاه = تازه‌ترین رکوردِ بازه تا `REPORT_GRACE` روز بعدش (گزارش معمولاً چند روز بعد نوشته و همان‌وقت بررسی می‌شود)؛
+    رکوردِ افزونه اگر حداکثر یک هفته قدیمی‌تر باشد بر میانگینِ سرچ کنسول مقدم است. تغییر = نسبت به آخرین رکوردِ قبل از
+    بازه (تا ۴۵ روز)، وگرنه اولین رکوردِ خودِ بازه."""
+    by = defaultdict(list)
+    for kid, d, pos, src in (KeywordRankSnapshot.objects
+                             .filter(keyword_id__in=list(tracked_ids), date__gte=d_from - timedelta(days=45),
+                                     date__lte=d_to + timedelta(days=REPORT_GRACE))
+                             .order_by('date').values_list('keyword_id', 'date', 'position', 'source')):
+        by[kid].append((d, pos, src))
+    out = {}
+    for kid, snaps in by.items():
+        inside = [s for s in snaps if s[0] >= d_from]
+        if not inside:
+            continue
+        end = inside[-1]
+        if end[2] != 'ext':
+            end = next((s for s in reversed(inside) if s[2] == 'ext' and (end[0] - s[0]).days <= 7), end)
+        before = [s for s in snaps if s[0] < d_from]
+        base = before[-1] if before else inside[0] if inside[0][0] < end[0] else None
+        out[kid] = {'position': end[1], 'change': base[1] - end[1] if base else None, 'date': end[0], 'source': end[2]}
+    return out
 
 
 def _elapsed_label(d1, d2):
@@ -129,22 +171,21 @@ def _elapsed_label(d1, d2):
     return f'{to_fa_digits(days // 365)} سال'
 
 
-def rank_progress(tracked_keyword, target_date):
-    """جایگاهِ نزدیک به `target_date` (معمولاً `planned_date`ی تسکی که این کلمه را
-    تولید کرده) در برابرِ جدیدترین جایگاهِ ثبت‌شده — برای «+۲ بعد از ۳ ماه» در
-    تبِ کلمات کلیدی. اگر فقط همان یک رکورد باشد یا اصلاً رکوردی نباشد، None."""
-    near = nearest_snapshot(tracked_keyword, target_date)
-    if not near:
+def _progress(by_date, target_date):
+    """جایگاهِ نزدیک‌ترین روز به `target_date` (تاریخِ برنامهٔ تسکِ این کلمه) در برابرِ تازه‌ترین جایگاه — «+۲ بعد از ۳ ماه»."""
+    if not by_date:
         return None
-    latest = tracked_keyword.snapshots.order_by('-date').first()
-    out = {'near_date': near.date, 'near_position': near.position,
-           'latest_date': latest.date, 'latest_position': latest.position,
+    near, latest = min(by_date, key=lambda d: abs((d - target_date).days)), max(by_date)
+    out = {'near_date': near, 'near_position': by_date[near], 'latest_date': latest, 'latest_position': by_date[latest],
            'delta': None, 'elapsed_label': ''}
-    if latest.id != near.id:
-        # مثبت یعنی بهبود (جایگاهِ کوچک‌تر = بهتر؛ مثلاً از #۱۰ به #۸ → +۲)
-        out['delta'] = near.position - latest.position
-        out['elapsed_label'] = _elapsed_label(near.date, latest.date)
+    if latest != near:
+        out['delta'] = by_date[near] - by_date[latest]   # مثبت = بهبود
+        out['elapsed_label'] = _elapsed_label(near, latest)
     return out
+
+
+def rank_progress(tracked_keyword, target_date):
+    return _progress(dict(tracked_keyword.snapshots.values_list('date', 'position')), target_date)
 
 
 def _keyword_source_fields(type_def):
@@ -220,8 +261,8 @@ def tasks_for_link(project, link):
 def page_rows(project, period_days):
     """ردیف‌های تبِ «بر اساس لینک» — گروه‌بندیِ همان دادهٔ کلمات روی `page_url`."""
     start, end, prev_start, prev_end = _windows(period_days)
-    since = date.today() - timedelta(days=SPARK_DAYS - 1)
-    series = _series_by_keyword(project, since)
+    spark_from = date.today() - timedelta(days=SPARK_DAYS - 1)
+    series, _ = _series_by_keyword(project, _since(prev_start))
     by_page = defaultdict(list)
     starred_pages = set()
     for kw in project.tracked_keywords.all():
@@ -236,7 +277,8 @@ def page_rows(project, period_days):
         for kid in kw_ids:
             by_date = series.get(kid, {})
             for d, pos in by_date.items():
-                daily[d].append(pos)
+                if d >= spark_from:
+                    daily[d].append(pos)
             if by_date:
                 lasts.append(sorted(by_date.items())[-1][1])
             c = _window_position(by_date, start, end)
@@ -251,7 +293,7 @@ def page_rows(project, period_days):
         prev_avg = round(sum(prevs) / len(prevs), 1) if prevs else None
         change = round(prev_avg - cur_avg, 1) if (cur_avg is not None and prev_avg is not None) else None
         rows.append({
-            'page_url': page_url, 'keyword_count': len(kw_ids),
+            'page_url': page_url, 'path': _path(page_url), 'keyword_count': len(kw_ids),
             'is_starred': page_url in starred_pages,
             'avg_position': avg_position, 'change': change,
             'spark': sparkline_svg(avg_points),

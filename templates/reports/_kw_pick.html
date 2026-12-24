@@ -1,0 +1,13 @@
+{% load seo_extras %}<div class="modal-h"><h3>انتخابِ کلمه برای گزارش</h3><button class="x" onclick="App.closeModal()">×</button></div>
+<div class="modal-b kwp">
+{% if rows %}
+  <div class="kwp-h"><input type="search" class="input" data-kwp-q placeholder="جستجوی کلمه" aria-label="جستجو"><button type="button" class="btn btn-sm" data-kwp-star>فقط مهم‌ها</button><button type="button" class="btn btn-sm" data-kwp-none>هیچ‌کدام</button></div>
+  <div class="kwp-l">{% for r in rows %}<label class="kwp-r{% if r.used %} used{% endif %}" data-star="{{ r.tk.is_starred|yesno:'1,0' }}">
+    <input type="checkbox" value="{{ r.tk.id }}" {% if r.used %}checked disabled{% elif r.tk.is_starred %}checked{% endif %}>
+    <span class="w">{% if r.tk.is_starred %}<i class="star on">{% icon 'star-solid' %}</i>{% endif %}<b>{{ r.tk.keyword }}</b>{% if r.used %}<small>در گزارش هست</small>{% endif %}</span>
+    {% if r.pos %}<span class="p">{{ r.pos.position|fa_digits }}</span><span class="g">{% include "seo/_chg.html" with v=r.pos.change %}</span>{% else %}<span class="zero p2">در این بازه داده ندارد</span>{% endif %}
+  </label>{% endfor %}</div>
+{% elif report.project.track_keyword_rank %}<p class="kwt-empty">برای این پروژه هنوز کلمه‌ای ثبت نشده. از تبِ «کلمات کلیدی»ِ پروژه اضافه کن.</p>
+{% else %}<p class="kwt-empty">ردیابیِ رتبه برای این پروژه خاموش است. در ویرایشِ پروژه «بررسی رتبه کلمات کلیدی» را روشن کن.</p>{% endif %}
+</div>
+<div class="modal-f">{% if rows %}<button class="btn btn-p" data-kwp-add></button>{% endif %}<button class="btn" onclick="App.closeModal()">بستن</button></div>
