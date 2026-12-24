@@ -10,6 +10,7 @@ from collections import Counter, defaultdict
 from itertools import combinations
 
 from django.db.models import Q, Sum
+from django.utils import timezone
 
 from finance.accounts import invoice_rows as _invoice_rows
 from mcpgate import journal
@@ -200,9 +201,9 @@ def tx_suggest(gate, a):
                 t = Transaction.objects.filter(pk=it.get('id')).first()
                 if not t:
                     raise ToolError('تراکنش نیست')
-                if t.splits.exists():
-                    raise ToolError('از قبل تفکیک شده')
                 splits = _parse_splits(R, it['splits'], _amt(t)) if it.get('splits') else []
+                if not splits and t.splits.exists():
+                    raise ToolError('از قبل تفکیک شده (برای اصلاح، splitsِ کاملِ تازه بده)')
                 # پیشنهادِ تفکیک روی تراکنشِ تخصیص‌دار هم مجاز است (اصلاحِ یک تخصیصِ تک‌پروژه به چند فاکتور)
                 if not splits and (t.project_id or t.categories.exists()):
                     raise ToolError('از قبل تخصیص دارد')
@@ -216,6 +217,7 @@ def tx_suggest(gate, a):
                 s.source, s.project_id, s.categories, s.splits = TxSuggestion.MCP, pid, cats, splits
                 s.note, s.why, s.refs = str(it.get('note') or '')[:255], str(it.get('why') or '')[:500], []
                 s.status, s.decided_at, s.decided_by = TxSuggestion.PENDING, None, None
+                s.created_at = timezone.now()   # مبنای «بعد از پیشنهاد دستی عوض شده؟» (`can_apply`)
                 s.save()
                 journal.note_update(s, before) if before else journal.note_create(s)
                 made += 1
@@ -230,10 +232,61 @@ def tx_suggest(gate, a):
 
 
 # ───────────── جستجو و آمار ─────────────
+def _pending(s, R):
+    """پیشنهادِ در انتظار، فشرده (هنوز ثبت نشده)."""
+    if not s or s.status != s.PENDING:
+        return None
+    return {k: v for k, v in {
+        'project': R.name('project', s.project_id), 'categories': [R.name('category', c) for c in s.categories or []], 'note': s.note,
+        'splits': [[x['amount'], R.name('project', x.get('project')), R.name('category', x.get('category')), x.get('note') or None]
+                   for x in s.splits or []], 'why': s.why, 'source': s.source}.items() if v}
+
+
+_TERM = re.compile(r'(?:پایانه|ترمینال)\D{0,12}(\d{6,10})')
+
+
+def tx_get(gate, a):
+    """همه‌چیزِ یک یا چند تراکنش: شرحِ کامل، تخصیصِ ثبت‌شده، پیشنهادِ در انتظار، تاریخچه، سابقهٔ همان طرف/پایانه."""
+    from core.jalali import to_en_digits
+    from finance.models import Transaction
+    from finance.tx_suggest import _own_signatures
+    from finance.txlog import describe
+    R, own = Resolver(), _own_signatures()
+    ids = [int(i) for i in (a.get('ids') or [a.get('id')]) if i][:10]
+    if not ids:
+        raise ToolError('id یا ids لازم است')
+    base = Transaction.objects.select_related('bank_account', 'project', 'suggestion').prefetch_related('categories', 'splits')
+    term = lambda t: (_TERM.search(to_en_digits(t.description or '')) or [None, None])[1]
+    alloc = lambda t: [t.project.name if t.project_id else None, [c.name for c in t.categories.all()] or None, t.note or None, _splits_cell(t, R)]
+    everyone, out, lim = None, [], min(int(a.get('history') or 10), 40)
+    for t in base.filter(pk__in=ids):
+        party, tm = _party(t, own), term(t)
+        same = []
+        if lim and (party or tm):
+            everyone = everyone if everyone is not None else [(x, _party(x, own), term(x)) for x in base.order_by('-date', '-id')]
+            for x, p, m in everyone:
+                hit = 'party' if party and p == party else 'terminal' if tm and m == tm else None
+                if hit and x.id != t.id:
+                    same.append([x.id, hit, jd(x.date), _dir(x), _amt(x), *alloc(x)])
+        d = dict(zip(('project', 'categories', 'note', 'splits'), alloc(t)))
+        out.append({'id': t.id, 'date': jd(t.date), 'bank': t.bank_account.name, 'dir': _dir(t), 'amount': _amt(t),
+                    'balance': None if t.balance is None else int(t.balance), 'desc': t.description, **d,
+                    'unsplit': (_amt(t) - sum(int(x.amount) for x in t.splits.all())) if d['splits'] else None,
+                    'pending': _pending(getattr(t, 'suggestion', None), R), 'party': party, 'terminal': tm,
+                    'log': [[jd(timezone.localtime(x.created_at).date()), str(x.user) if x.user else None, x.get_action_display(), describe(x)]
+                            for x in t.logs.select_related('user')[:10]] or None,
+                    'same': table(['id', 'by', 'date', 'dir', 'amount', 'project', 'categories', 'note', 'splits'], same[:lim],
+                                  total=len(same)) if same else None})
+    if not out:
+        raise ToolError('تراکنش نیست')
+    return {'items': out, 'splits_cols': ['amount', 'project', 'category', 'note'],
+            'note': 'project/categories/splits = ثبت‌شده؛ pending = پیشنهادِ منتظرِ تأیید. by=terminal فقط نشانه است، رفرنسِ قطعیِ پیشنهاد نیست.'}
+
+
 def tx_query(gate, a):
     from finance.models import Transaction
     R = Resolver()
-    qs = Transaction.objects.select_related('bank_account', 'project').prefetch_related('categories', 'splits')
+    qs = Transaction.objects.select_related('bank_account', 'project', 'suggestion').prefetch_related('categories', 'splits')
     if a.get('q'):
         qs = qs.filter(Q(description__icontains=a['q']) | Q(note__icontains=a['q']) | Q(splits__note__icontains=a['q']))
     if a.get('ids'):
@@ -269,11 +322,12 @@ def tx_query(gate, a):
     dl = int(a.get('desc_len') or 100)
     rows = [[t.id, jd(t.date), t.bank_account.name, _dir(t), _amt(t), (t.description or '')[:dl],
              t.project.name if t.project_id else None, [c.name for c in t.categories.all()] or None, t.note or None,
-             _splits_cell(t, R)]
+             _splits_cell(t, R), _pending(getattr(t, 'suggestion', None), R)]
             for t in qs.order_by('-date', '-id')[off:off + lim]]
-    return table(['id', 'date', 'bank', 'dir', 'amount', 'desc', 'project', 'categories', 'note', 'splits'], rows, total=total,
+    return table(['id', 'date', 'bank', 'dir', 'amount', 'desc', 'project', 'categories', 'note', 'splits', 'pending'], rows, total=total,
                  sum_in=int(agg['dep'] or 0), sum_out=int(agg['wd'] or 0), next_offset=off + lim if off + lim < total else None,
-                 splits_cols=['amount', 'project', 'category', 'note'])
+                 splits_cols=['amount', 'project', 'category', 'note'],
+                 note='project/categories/splits = ثبت‌شده؛ pending = فقط پیشنهاد، منتظرِ تأییدِ کاربر.')
 
 
 def _month(d):
@@ -504,13 +558,14 @@ def salaries(gate, a):
         return {
             'colleague': R.name('colleague', cid), 'owed': acc['owed'], 'paid': acc['paid'], 'open': acc['open'],
             'advance': acc['advance'],
-            'months': table(['month', 'owed', 'paid', 'open', 'items'],
+            'months': table(['month', 'owed', 'paid', 'open', 'items', 'payments'],
                             [[_mk(m['key']), m['owed'], m['paid'], m['open'],
-                              [[it['title'], int(it['amount'])] for it in (m['items'] or [])]] for m in acc['months']]),
+                              [[it['title'], int(it['amount'])] for it in (m['items'] or [])],
+                              [[x['pay']['tx'], jd(x['pay']['date']), x['used']] for x in m['pays'] if x['pay']] or None] for m in acc['months']]),
             'payments': table(['tx', 'date', 'amount', 'split', 'bank', 'desc'],
                               [[p['tx'], jd(p['date']), p['amount'], p['split'] or None, p['bank'], (p['desc'] or '')[:60]]
                                for p in reversed(pays)], total=len(acc['payments'])),
-            'note': 'پرداخت‌ها از قدیمی‌ترین ماه کم می‌شوند (نه بر اساسِ تاریخِ واریز). advance = بیشتر از حقوق‌های ثبت‌شده.'}
+            'note': 'months.payments = [tx, date, مبلغی که روی این ماه نشسته]. پرداختِ دقیقاً برابرِ حقوقِ یک ماه مالِ همان ماه است، بقیه از قدیمی‌ترین ماه. advance = بیشتر از حقوق‌های ثبت‌شده.'}
     accs = salary_accounts()
     people = {c.id: c for c in Colleague.objects.filter(pk__in=accs)}
     rows = []
@@ -529,6 +584,48 @@ def salaries(gate, a):
     cols = ['colleague', 'owed', 'paid', 'open', 'advance', 'last_payroll'] + (['month_owed', 'month_paid', 'open_until_month'] if key else [])
     return table(cols, rows, sum_open=sum(r[3] for r in rows), sum_advance=sum(r[4] for r in rows),
                  note='open = بدهیِ ما به او؛ advance = بیشتر از کلِ حقوق‌های ثبت‌شده پرداخت شده (پیش‌پرداخت، یا حقوقِ ماهِ بعد ثبت نشده).')
+
+
+def payroll_save(gate, a):
+    """ثبت/اصلاحِ فیشِ حقوقِ یک یا چند نفر/ماه. items = کلِ ردیف‌های فیش (جایگزین). پیش‌فرض dry_run."""
+    from finance.models import Payroll, PayrollItem
+    from finance.utils import parse_amount
+    from mcpgate.panel.ctx import fake_request
+    R, plan = Resolver(), []
+    for x in (a.get('rows') or [])[:100]:
+        key = _month_arg(x.get('month'))
+        if not x.get('colleague') or not key:
+            raise ToolError('هر ردیف colleague و month («1405-08») می‌خواهد')
+        cid = R.get('colleague', x['colleague'])
+        items = [(str(i.get('title') or '').strip()[:80], int(parse_amount(i.get('amount') or 0))) for i in x.get('items') or []]
+        if not items or any(not t or not v for t, v in items):
+            raise ToolError(f'{R.name("colleague", cid)} {_mk(key)}: items=[{{title, amount}}] کامل نیست')
+        plan.append((cid, key, items, Payroll.objects.filter(colleague_id=cid, year=key[0], month=key[1]).first()))
+    if not plan:
+        raise ToolError('rows خالی است')
+    if len({(c, k) for c, k, _, _ in plan}) < len(plan):
+        raise ToolError('یک نفر/ماه دو بار آمده')
+    prev = table(['colleague', 'month', 'before', 'after', 'items'],
+                 [[R.name('colleague', c), _mk(k), int(p.total) if p else None, sum(v for _, v in its), [list(i) for i in its]] for c, k, its, p in plan])
+    if a.get('dry_run', True):
+        return {'dry_run': True, 'plan': prev, 'next': 'به کاربر نشان بده؛ با تأییدش dry_run=false.'}
+    with journal.Batch(gate.organization, fake_request(gate).user, 'payroll_save', f'{len(plan)} فیشِ حقوق') as b:
+        for cid, key, items, p in plan:
+            if not p:
+                p = Payroll.objects.create(colleague_id=cid, year=key[0], month=key[1])
+                p.refresh_from_db()   # مبلغ‌ها Decimal شوند؛ وگرنه undo رکورد را «دستی‌عوض‌شده» می‌بیند
+                journal.note_create(p)
+            old = list(p.items.all())
+            if [(o.title, int(o.amount)) for o in old] == items:
+                continue
+            for o in old:
+                journal.note_hard_delete(o)
+                o.delete()
+            for title, v in items:
+                it = PayrollItem.objects.create(payroll=p, title=title, amount=v)
+                it.refresh_from_db()
+                journal.note_create(it)
+    return {'saved': prev, 'batch': b.id}
 
 
 def project_account(gate, a):

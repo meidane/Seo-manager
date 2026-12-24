@@ -315,16 +315,25 @@ def split_labels(splits):
     return out
 
 
+def can_apply(s, t):
+    """پیشنهاد روی تراکنشِ تفکیک‌شده فقط وقتی معتبر است که خودش تفکیکِ تازه باشد (جایگزین) و بعد از پیشنهاد کسی دستی
+    تراکنش را عوض نکرده باشد."""
+    if not t.splits.all():
+        return True
+    return bool(s.splits) and not t.logs.filter(created_at__gt=s.created_at).exists()
+
+
 def _apply_splits(s, t):
-    """پیشنهادِ تفکیک → TransactionSplitها. اگر تراکنش در این فاصله دستی تفکیک شده، دست نمی‌خورد.
+    """پیشنهادِ تفکیک → TransactionSplitها (جایگزینِ تفکیکِ قبلی). اگر در این فاصله دستی عوض شده، دست نمی‌خورد.
     پروژه/بابتِ خودِ والد پاک می‌شود (تخصیصِ تراکنشِ تفکیک‌شده در اسپلیت‌هاست)."""
     from .models import TransactionSplit
-    if t.splits.exists():
+    if not can_apply(s, t):
         return
     total = int(t.deposit or 0) + int(t.withdrawal or 0)
     rows = [x for x in s.splits if int(x.get('amount') or 0)]
     if total and sum(abs(int(x['amount'])) for x in rows) > total:
         raise ValueError('جمعِ تفکیکِ پیشنهادی از مبلغِ تراکنش بیشتر است')
+    t.splits.all().delete()
     for i, x in enumerate(rows):
         TransactionSplit.objects.create(transaction=t, amount=abs(int(x['amount'])), order=i,
                                         project_id=x.get('project') or None, category_id=x.get('category') or None,

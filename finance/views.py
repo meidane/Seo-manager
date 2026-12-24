@@ -213,13 +213,13 @@ class TransactionListView(LoginRequiredMixin, FinancePermMixin, TemplateView):
         # ── پیشنهادِ ماندگار (حافظه/MCP): برای بی‌تخصیص‌های این صفحه حافظه ذخیره می‌شود، بعد پیشنهادهای
         #    در انتظار در ستونِ خودشان (پروژه/بابت/توضیح) با یک گروه دکمهٔ تأیید/رد نشان داده می‌شوند ──
         from .models import TxSuggestion
-        from .tx_suggest import payload, persist_memory
+        from .tx_suggest import can_apply, payload, persist_memory
         persist_memory(transactions)
         pend = {s.transaction_id: s for s in TxSuggestion.objects.filter(
             transaction__in=transactions, status=TxSuggestion.PENDING).select_related('project')}
         for t in transactions:
             s = pend.get(t.id)
-            t.ai_suggestion = payload(s) if s and not t.splits.all() else None
+            t.ai_suggestion = payload(s) if s and can_apply(s, t) else None
         ctx['ai_suggest_count'] = sum(1 for t in transactions if t.ai_suggestion)
         ctx['ai_pending_total'] = TxSuggestion.objects.filter(status=TxSuggestion.PENDING).count()
         ctx['transactions'] = transactions
@@ -335,7 +335,8 @@ class PayrollPersonView(LoginRequiredMixin, FinancePermMixin, TemplateView):
     """حسابِ حقوقِ یک همکار: فرمِ همان ماه + وضعیتِ ماه‌ها + گردشِ حساب. `?partial=1` = همان محتوا زیرِ ردیفِ صفحهٔ حقوق."""
 
     def get_template_names(self):
-        return ['finance/_payroll_person.html' if self.request.GET.get('partial') else 'finance/payroll_person.html']
+        part = self.request.GET.get('partial')
+        return ['finance/_payroll_slip.html' if part == 'month' else 'finance/_payroll_person.html' if part else 'finance/payroll_person.html']
 
     def get_context_data(self, **kwargs):
         from colleagues.models import Colleague
@@ -355,6 +356,13 @@ class PayrollPersonView(LoginRequiredMixin, FinancePermMixin, TemplateView):
             prev = last_payroll_before(c.id, key)
             if prev:
                 items, copied = [{'title': i.title, 'amount': int(i.amount)} for i in prev.items.all()], prev
+        if self.request.GET.get('partial') == 'month':   # زیرِ ردیفِ یک ماه: فیشِ همان ماه + پرداخت‌هایش
+            m = st['row']
+            rows = [{'t': x['pay']['t'], 'date': x['pay']['date'], 'dep': 0, 'wd': x['pay']['amount'], 'cats': [x['pay']['cat']],
+                     'project': x['pay']['t'].project.name if x['pay']['t'].project_id else '', 'split': x['pay']['split'], 'note': x['pay']['note'],
+                     'used': x['used'] if x['used'] != x['pay']['amount'] else 0} for x in (m or {}).get('pays', []) if x['pay']]
+            ctx.update({'c': c, 'm': m, 'rows': rows[::-1], 'credit': sum(x['used'] for x in (m or {}).get('pays', []) if not x['pay'])})
+            return ctx
         ctx.update({'c': c, 'acc': acc, 'nav': _month_nav(key), 'month': st['row'], 'st': st, 'items': items,
                     'copied': copied, 'months_desc': acc['months'][::-1], 'ledger': salary_ledger(c.id),
                     'page_title': f'حقوقِ {c.full_name}'})
@@ -981,19 +989,20 @@ def tx_info(request, pk):
     t = get_object_or_404(Transaction.objects.select_related('bank_account', 'project'), pk=pk)
     from .txlog import describe
     splits = list(t.splits.select_related('project'))
-    projects = dict(Project.objects.filter(status=Project.ACTIVE, personal_owner__isnull=True).values_list('id', 'name'))
+    projects = {p.id: p for p in Project.objects.filter(status=Project.ACTIVE, personal_owner__isnull=True)}
     for p in [t.project, *(s.project for s in splits)]:   # پروژهٔ غیرفعالِ فعلی هم باید در فهرست بماند
         if p:
-            projects.setdefault(p.id, p.name)
+            projects.setdefault(p.id, p)
     return JsonResponse({
         'id': t.id, 'date': format_jalali(t.date), 'bank': t.bank_account.name, 'description': t.description,
         'amount': int((t.deposit or 0) + (t.withdrawal or 0)), 'dir': 'in' if t.deposit else 'out',
+        'balance': None if t.balance is None else int(t.balance),
         'project': t.project_id, 'categories': [c.id for c in t.categories.all()], 'note': t.note,
         'splits': [{'amount': int(s.amount), 'project': s.project_id, 'category': s.category_id, 'note': s.note} for s in splits],
         'logs': [{'who': str(x.user) if x.user else 'سیستم', 'when': f'{format_jalali(timezone.localtime(x.created_at).date())} {timezone.localtime(x.created_at):%H:%M}',
                   'action': x.get_action_display(), 'detail': x.detail, 'changes': describe(x)} for x in t.logs.select_related('user')[:10]],
-        'opts': {'projects': [{'id': i, 'name': n} for i, n in projects.items()],
-                 'categories': [{'id': c.id, 'name': c.name} for c in Category.objects.all()]},
+        'opts': {'projects': [{'id': p.id, 'name': p.name, 'color': p.color, 'domain': p.domain} for p in projects.values()],
+                 'categories': [{'id': c.id, 'name': c.name, 'color': c.color} for c in Category.objects.all()]},
     })
 
 

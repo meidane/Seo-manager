@@ -1,0 +1,18 @@
+{% load seo_extras %}{% comment %}جدولِ فقط‌خواندنیِ تراکنش با همان ستون‌ها و ظاهرِ صفحهٔ «تراکنش‌ها» — هر جا زیرِ یک ماه/ردیف تراکنش نشان می‌دهیم همین.
+rows: {t, date, dep, wd, project(نام), cats, split, note?, used?} یا {inv, date, desc, dep, project, cats}. کلیکِ ردیف = پنجرهٔ ویرایش / صفحهٔ فاکتور.{% endcomment %}
+<div class="sheet-wrap"><table class="sheet mc tx-ro">
+  <thead><tr><th>تاریخ</th><th>بانک</th><th>شرح سند</th><th>واریز</th><th>برداشت</th><th>پروژه</th><th>بابت</th><th>توضیحات</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}
+    <tr data-open-row>
+      <td class="m3">{{ r.date|jalali }}</td>
+      <td class="m3"><span class="tag t-mute">{% if r.inv %}فاکتور #{{ r.inv.number|fa_digits }}{% else %}{{ r.t.bank_account.name }}{% endif %}</span></td>
+      <td class="tx-desc m1"><span class="tx-desc-tx" title="{% if r.inv %}{{ r.desc }}{% else %}{{ r.t.description }}{% endif %}">{% if r.inv %}{{ r.desc|default:"—" }}{% else %}{{ r.t.description|default:"—" }}{% endif %}</span>{% if r.split %} <span class="tag t-mute" title="بخشی از یک تراکنشِ {{ r.t.deposit|add:r.t.withdrawal|money }}">تفکیک‌شده ⑂</span>{% endif %}</td>
+      <td class="num {% if r.dep %}dep m2{% else %}na{% endif %}">{% if r.dep %}{{ r.dep|money }}{% else %}—{% endif %}</td>
+      <td class="num {% if r.wd %}wd m2{% else %}na{% endif %}">{% if r.wd %}{{ r.wd|money }}{% if r.used %}<small>{{ r.used|money }} برای این ماه</small>{% endif %}{% else %}—{% endif %}</td>
+      <td class="{% if r.project %}m3{% else %}na{% endif %}">{{ r.project|default:"—" }}</td>
+      <td class="{% if r.cats %}m3{% else %}na{% endif %}">{% for c in r.cats %}<span class="tag" style="background:color-mix(in srgb,{{ c.color }} 18%,transparent);color:{{ c.color }}">{{ c.name }}</span> {% empty %}—{% endfor %}</td>
+      {% firstof r.note r.t.note as nt %}<td class="{% if nt %}m3{% else %}na{% endif %} nt">{{ nt|default:"—" }}</td>
+      <td class="mx">{% if r.inv %}<a class="row-act" href="{% url 'finance:invoice_edit_page' r.inv.id %}" title="بازکردنِ فاکتور" aria-label="بازکردنِ فاکتور">{% icon 'invoice' %}</a>{% else %}<a class="row-act" href="{% url 'finance:transactions' %}?ids={{ r.t.id }}" data-tx-edit="{{ r.t.id }}" title="ویرایشِ تراکنش" aria-label="ویرایشِ تراکنش">{% icon 'pen' %}</a>{% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="9" class="fx-empty m1">{{ empty|default:"تراکنشی نیست." }}</td></tr>{% endfor %}</tbody>
+</table></div>

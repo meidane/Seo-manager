@@ -145,3 +145,71 @@ class FinanceTests(TestCase):
         self.assertEqual({r['title'] for r in salary_ledger(col.id)['rows']}, want)
         self.assertEqual({p['desc'] for p in salary_accounts([col.id])[col.id]['payments']}, want)
         self.assertEqual(self.client.get(f'/finance/ledger/?category={cat.id}').status_code, 200)
+
+    def person(self, months):
+        c = Colleague.objects.create(full_name='نازی')
+        for m, v in months:
+            PayrollItem.objects.create(payroll=Payroll.objects.create(colleague=c, year=1405, month=m), title='حقوق', amount=v)
+        return c, Category.objects.get(colleague=c)
+
+    def test_shortage_stays_on_its_own_month(self):
+        """پرداختِ دقیقاً برابرِ یک ماه مالِ همان ماه است؛ کسریِ شهریور نباید روی آذر دیده شود."""
+        from .accounts import salary_accounts
+        from .balances import salary_balance
+        c, cat = self.person([(6, 450), (7, 480), (8, 550), (9, 200)])
+        for m, d, v in ((7, 2, 262), (8, 3, 480), (9, 5, 300), (9, 20, 250), (10, 1, 200)):
+            t = self.tx(wd=v, cats=[cat])
+            t.date = j2g(1405, m, d)
+            t.save()
+        a = salary_accounts([c.id])[c.id]
+        self.assertEqual([m['open'] for m in a['months']], [188, 0, 0, 0])
+        self.assertEqual([[x['used'] for x in m['pays']] for m in a['months']], [[262], [480], [300, 250], [200]])
+        self.assertEqual((a['open'], a['advance'], a['balance']), (188, 0, salary_balance(c.id)))
+        html = self.client.get(f'/finance/payroll/person/{c.id}/?partial=month&m=1405-08').content.decode()
+        self.assertEqual(html.count('data-tx-edit'), 2)
+        set_current_org(self.org)
+
+    def test_overpay_and_negative_month(self):
+        from .accounts import salary_accounts
+        c, cat = self.person([(6, 100), (7, -30), (8, 100)])
+        self.tx(wd=190, cats=[cat])
+        a = salary_accounts([c.id])[c.id]
+        self.assertEqual((a['open'], a['advance'], a['balance']), (0, 20, -20))
+
+    def test_mcp(self):
+        from mcpgate.models import MCPGate
+        from mcpgate.panel import registry
+        from .tx_suggest import apply_suggestion
+        gate = MCPGate.objects.create(organization=self.org, user=self.user, token='x')
+
+        def call(name, **a):
+            out = registry.run(gate, name, a, {})
+            set_current_org(self.org)
+            return out
+        c, cat = self.person([(8, 100)])
+        self.assertTrue(call('payroll_save', rows=[{'colleague': c.id, 'month': '1405-08', 'items': [{'title': 'پایه', 'amount': 120}]}])['dry_run'])
+        self.assertEqual(Payroll.objects.get().total, 100)
+        rows = [{'colleague': c.id, 'month': f'1405-0{m}', 'items': [{'title': 'پایه', 'amount': 120}]} for m in (8, 9)]
+        b = call('payroll_save', rows=rows, dry_run=False)['batch']
+        self.assertEqual([int(p.total) for p in Payroll.objects.order_by('month')], [120, 120])
+        call('undo', batch=b)
+        self.assertEqual([(int(p.total), p.items.count()) for p in Payroll.objects.all()], [(100, 1)])
+
+        t = self.tx(wd=100, description='خرید از پایانه فروش 62034694')
+        old = self.tx(wd=5, cats=[self.pers], description='خرید از پایانه فروش 62034694')
+        TransactionSplit.objects.create(transaction=t, amount=100, category=cat)
+        new = [{'amount': 40, 'category': cat.id}, {'amount': 60, 'category': self.pers.id}]
+        self.assertEqual(call('tx_suggest', items=[{'id': t.id, 'note': 'x'}])['suggested'], 0)
+        self.assertEqual(call('tx_suggest', items=[{'id': t.id, 'splits': new}])['suggested'], 1)
+        g = call('tx_get', id=t.id)['items'][0]
+        self.assertEqual((g['splits'][0][0], len(g['pending']['splits']), g['same']['rows'][0][0]), (100, 2, old.id))
+        self.assertEqual(call('tx_query', ids=[t.id])['rows'][0][-1]['splits'][0][0], 40)
+        self.assertContains(self.client.get('/finance/transactions/'), 'ai-sug"')
+        set_current_org(self.org)
+        apply_suggestion(TxSuggestion.objects.get(transaction=t), self.user)
+        self.assertEqual([int(s.amount) for s in t.splits.all()], [40, 60])
+        # بعد از پیشنهاد دستی عوض شد → تأییدِ پیشنهاد دستِ کاربر را خراب نمی‌کند
+        call('tx_suggest', items=[{'id': t.id, 'splits': new[::-1]}])
+        self.js('post', f'/finance/api/tx/{t.id}/split/', {'splits': [{'amount': 100, 'category': cat.id}]})
+        apply_suggestion(TxSuggestion.objects.get(transaction=t), self.user)
+        self.assertEqual([int(s.amount) for s in t.splits.all()], [100])

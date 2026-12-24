@@ -1,11 +1,13 @@
 """حسابِ همکاران و پروژه‌ها در یک نگاه — منبعِ واحدِ صفحه‌های «حقوق» و «حساب پروژه‌ها» و ابزارهای MCP.
 
-- **حقوق (FIFO):** پرداخت‌ها به ترتیب روی قدیمی‌ترین ماه می‌نشینند، نه بر اساسِ تاریخِ واریز؛ پس حقوقِ آبان
-  که اولِ آذر پرداخت شده، «آبان» را تسویه می‌کند. پرداختِ بیشتر از کلِ حقوق‌های ثبت‌شده = `advance`
+- **حقوق (`_allocate`):** اول پرداخت‌هایی که جمعشان **دقیقاً** برابرِ حقوقِ یک ماه است و حوالیِ همان ماه‌اند به همان ماه
+  می‌روند (تا کسریِ یک ماهِ قدیمی به‌اشتباه روی ماهِ آخر نیفتد)، بقیه به ترتیب روی قدیمی‌ترین ماهِ باز. پرداختِ بیشتر از کلِ حقوق‌های ثبت‌شده = `advance`
   (یا پیش‌پرداخت است یا حقوقِ ماهِ بعد هنوز ثبت نشده). `balance` دقیقاً = `balances.salary_balances`.
 - **پروژه:** فاکتورشده/دریافتی/هزینه تفکیک‌آگاه (`alloc`)، فاکتورهای باز با FIFO، `balance` = `balances.project_balances`.
 """
 from collections import defaultdict
+from datetime import timedelta
+from itertools import combinations
 
 from django.db.models import Q
 
@@ -14,36 +16,72 @@ from .models import Category, Invoice, Payroll, Transaction, TransactionSplit
 
 # ───────────── حقوق ─────────────
 def salary_payments(colleague_ids=None):
-    """{colleague_id: [{date, amount, tx, desc, bank, split}]} — فقط برداشت‌ها، قدیمی → جدید."""
+    """{colleague_id: [{date, amount, tx, desc, bank, split, t, cat, note}]} — فقط برداشت‌ها، قدیمی → جدید."""
     cq = Category.objects.filter(colleague__isnull=False)
     if colleague_ids is not None:
         cq = cq.filter(colleague_id__in=colleague_ids)
-    cat_col = dict(cq.values_list('id', 'colleague_id'))
+    cats = {c.id: c for c in cq}
+    cat_col = {c.id: c.colleague_id for c in cats.values()}
     out = defaultdict(list)
     if not cat_col:
         return out
     seen = set()
     for t in (Transaction.objects.filter(categories__in=cat_col, splits__isnull=True, withdrawal__gt=0)
-              .select_related('bank_account').prefetch_related('categories').distinct()):
+              .select_related('bank_account', 'project').prefetch_related('categories').distinct()):
         for c in t.categories.all():
             if c.id in cat_col and (t.id, c.id) not in seen:
                 seen.add((t.id, c.id))
                 out[cat_col[c.id]].append({'date': t.date, 'amount': int(t.withdrawal), 'tx': t.id,
-                                           'desc': t.note or t.description, 'bank': t.bank_account.name, 'split': False})
+                                           'desc': t.note or t.description, 'bank': t.bank_account.name, 'split': False,
+                                           't': t, 'cat': cats[c.id], 'note': t.note})
     for s in (TransactionSplit.objects.filter(category__in=cat_col, transaction__withdrawal__gt=0,
                                               transaction__in=Transaction.objects.all())
               .select_related('transaction__bank_account')):
         t = s.transaction
         out[cat_col[s.category_id]].append({'date': t.date, 'amount': abs(int(s.amount or 0)), 'tx': t.id,
-                                            'desc': s.title, 'bank': t.bank_account.name, 'split': True})
+                                            'desc': s.title, 'bank': t.bank_account.name, 'split': True,
+                                            't': t, 'cat': cats[s.category_id], 'note': s.title})
     for v in out.values():
         v.sort(key=lambda x: (x['date'], x['tx']))
     return out
 
 
+MATCH_DAYS = 45   # پرداختِ یک ماه تا این‌قدر روز بعد از پایانش «مالِ همان ماه» شناخته می‌شود
+
+
+def _allocate(slips, pays):
+    """پرداخت‌ها را بینِ ماه‌ها پخش می‌کند → برای هر ماه [{pay, used}] (`pay=None` = کسوراتِ یک ماهِ منفی).
+    slips = [(payroll, items, total)] قدیمی → جدید. جمعِ مانده‌ها همیشه همان «کلِ حقوق − کلِ پرداخت» است."""
+    from core.jalali import j2g, month_end
+    out, left = [[] for _ in slips], [p['amount'] for p in pays]
+    # ۱) جورشدنِ دقیق: کم‌فاصله‌ترین ترکیبِ پرداخت‌های دست‌نخورده‌ی حوالیِ ماه
+    for i, (p, _, total) in enumerate(slips):
+        if total <= 0:
+            continue
+        lo, hi = j2g(p.year, p.month, 1), month_end(p.year, p.month) + timedelta(days=MATCH_DAYS)
+        near = [k for k, x in enumerate(pays) if left[k] > 0 and left[k] == x['amount'] and lo <= x['date'] <= hi][:10]
+        hits = [c for r in range(1, len(near) + 1) for c in combinations(near, r) if sum(left[k] for k in c) == total]
+        if hits:
+            for k in min(hits, key=lambda c: (pays[c[-1]]['date'], len(c))):
+                out[i].append({'pay': pays[k], 'used': left[k]})
+                left[k] = 0
+    # ۲) بقیه از قدیمی‌ترین ماهِ باز
+    pool = [[None, -t] for _, _, t in slips if t < 0] + [[pays[k], v] for k, v in enumerate(left) if v > 0]
+    for i, (_, _, total) in enumerate(slips):
+        need = total - sum(x['used'] for x in out[i])
+        while need > 0 and pool:
+            use = min(need, pool[0][1])
+            out[i].append({'pay': pool[0][0], 'used': use})
+            need -= use
+            pool[0][1] -= use
+            if not pool[0][1]:
+                pool.pop(0)
+    return out
+
+
 def salary_accounts(colleague_ids=None):
     """{colleague_id: {months: [...], owed, paid, balance, open, advance, payments}}؛ هر ماه:
-    {key:(y,m), id, items, owed, paid, open}. قدیمی → جدید."""
+    {key:(y,m), id, items, owed, paid, open, pays:[{pay, used}]}. قدیمی → جدید."""
     pays = salary_payments(colleague_ids)
     pq = Payroll.objects.prefetch_related('items').order_by('year', 'month', 'id')
     if colleague_ids is not None:
@@ -59,14 +97,11 @@ def salary_accounts(colleague_ids=None):
             items = [{'title': i.title, 'amount': int(i.amount)} for i in p.items.all()]
             slips.append((p, items, sum(i['amount'] for i in items)))
         owed = sum(x[2] for x in slips)
-        # ماهی که جمعش منفی است (فقط کسورات) مثلِ پرداخت به اعتبار اضافه می‌شود
-        pool, months = paid - sum(min(x[2], 0) for x in slips), []
-        for p, items, total in slips:
-            use = min(total, max(pool, 0))
-            if total > 0:
-                pool -= use
+        months = []
+        for (p, items, total), got in zip(slips, _allocate(slips, pays.get(cid, []))):
+            use = sum(x['used'] for x in got) if total > 0 else total
             months.append({'key': (p.year, p.month), 'id': p.id, 'name': p.month_name, 'items': items,
-                           'owed': total, 'paid': use, 'open': total - use})
+                           'owed': total, 'paid': use, 'open': total - use, 'pays': got})
         bal = owed - paid
         out[cid] = {'months': months, 'owed': owed, 'paid': paid, 'balance': bal,
                     'open': max(bal, 0), 'advance': max(-bal, 0), 'payments': pays.get(cid, [])}

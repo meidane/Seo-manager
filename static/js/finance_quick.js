@@ -118,17 +118,21 @@
     o = o || {};   // {next: بازکردنِ تراکنشِ بعدی، saved: تازه‌سازیِ دلخواه} — صفحهٔ تراکنش‌ها روی موبایل
     const t = await App.fetchJSON('/finance/api/tx/' + id + '/info/');
     const options = (list, sel, empty) => '<option value="">' + empty + '</option>' +
-      list.map(o => '<option value="' + o.id + '"' + (o.id === sel ? ' selected' : '') + '>' + esc(o.name) + '</option>').join('');
+      list.map(o => '<option value="' + o.id + '"' + (o.id === sel ? ' selected' : '') + (o.color ? ' data-color="' + esc(o.color) + '"' : '') + (o.domain ? ' data-search="' + esc(o.domain) + '"' : '') + '>' + esc(o.name) + '</option>').join('');
     let cats = t.categories.slice();
+    const inn = t.dir === 'in';
     const root = App.openModal(
       '<div class="modal-h"><h3>ویرایشِ تراکنش</h3><button type="button" class="x" data-x aria-label="بستن">×</button></div>' +
-      '<div class="modal-b fx-tx"><div class="fx-txh"><b class="' + (t.dir === 'in' ? 'dep' : 'wd') + '">' + (t.dir === 'in' ? 'واریز ' : 'برداشت ') + fmt(t.amount) + '</b>' +
-      '<span>' + esc(t.date) + ' · ' + esc(t.bank) + '</span><small>' + esc(t.description) + '</small></div>' +
-      '<div data-single><div class="field"><label>پروژه</label><select class="rich-select" data-p>' + options(t.opts.projects, t.project, 'بدون پروژه') + '</select><div class="fx-rec" data-rec="p"></div></div>' +
-      '<div class="field"><label>بابت</label><div class="fx-cats" data-cats></div><select class="rich-select" data-c>' + options(t.opts.categories, null, '＋ افزودنِ بابت') + '</select><div class="fx-rec" data-rec="c"></div></div></div>' +
-      '<div class="field"><label>توضیح</label><input class="input" data-n maxlength="255"></div>' +
-      '<div data-splits></div><div class="fx-act start"><button type="button" class="btn btn-sm" data-add-split>＋ تقسیم بینِ چند پروژه یا بابت</button><span data-rest></span></div>' + logsHtml(t) + '</div>' +
+      '<div class="modal-b fx-tx"><div class="sheet-wrap"><table class="sheet fx-etb"><thead><tr><th>تاریخ</th><th>بانک</th><th>شرح سند</th><th>واریز</th><th>برداشت</th><th>مانده</th><th>پروژه</th><th>بابت</th><th>توضیحات</th></tr></thead>' +
+      '<tbody><tr><td class="i">' + esc(t.date) + '</td><td class="i"><span class="tag t-mute">' + esc(t.bank) + '</span></td><td class="ds">' + esc(t.description) + '</td>' +
+      '<td class="num dep' + (inn ? '' : ' na') + '" data-l="واریز">' + (inn ? fmt(t.amount) : '—') + '</td><td class="num wd' + (inn ? ' na' : '') + '" data-l="برداشت">' + (inn ? '—' : fmt(t.amount)) + '</td>' +
+      '<td class="num na">' + (t.balance === null ? '—' : fmt(t.balance)) + '</td>' +
+      '<td class="edit" data-l="پروژه"><div data-single><select class="rich-select" data-p>' + options(t.opts.projects, t.project, '—') + '</select><div class="fx-rec" data-rec="p"></div></div><span class="tag t-mute" data-spl>تفکیک‌شده ⑂</span></td>' +
+      '<td class="edit" data-l="بابت"><div data-single><div class="fx-cats" data-cats></div><select class="rich-select" data-c>' + options(t.opts.categories, null, '＋ بابت') + '</select><div class="fx-rec" data-rec="c"></div></div><span class="tag t-mute" data-spl>تفکیک‌شده ⑂</span></td>' +
+      '<td class="edit" data-l="توضیحات"><input class="input" data-n maxlength="255" placeholder="—" aria-label="توضیحات"></td></tr></tbody><tbody data-splits></tbody></table></div>' +
+      '<div class="fx-act start"><button type="button" class="btn btn-sm" data-add-split></button><span data-rest></span></div>' + logsHtml(t) + '</div>' +
       '<div class="modal-f"><a class="btn" href="/finance/transactions/?ids=' + t.id + '">در صفحه‌ی تراکنش‌ها</a><button type="button" class="btn btn-p" data-save>ذخیره</button>' + (o.next ? '<button type="button" class="btn btn-p" data-save="next">ذخیره و بعدی</button>' : '') + '</div>', { wide: true });
+    root.querySelector('.modal-wide, .modal')?.classList.add('fx-txm');
     const $ = s => root.querySelector(s), box = $('[data-splits]');
     $('[data-n]').value = t.note || '';
     // آخرین پروژه/بابت‌های استفاده‌شده در همین دستگاه → یک لمس
@@ -144,23 +148,27 @@
     });
     const had = t.splits.length > 0;
     function drawCats() {
-      $('[data-cats]').innerHTML = cats.map(c => { const o = t.opts.categories.find(x => x.id === c); return '<button type="button" class="chip on" data-rm="' + c + '">' + esc(o ? o.name : c) + ' ×</button>'; }).join('');
+      $('[data-cats]').innerHTML = cats.map(c => { const o = t.opts.categories.find(x => x.id === c); return '<button type="button" class="tag" data-rm="' + c + '" title="حذفِ بابت"' + (o && o.color ? ' style="background:color-mix(in srgb,' + esc(o.color) + ' 18%,transparent);color:' + esc(o.color) + '"' : '') + '>' + esc(o ? o.name : c) + ' ×</button>'; }).join('');
     }
     const amount = r => Math.abs(num(r.querySelector('[data-sa]').value));
     function rest() {
       const rows = [...box.children], left = t.amount - rows.reduce((s, r) => s + amount(r), 0);
-      $('[data-single]').hidden = rows.length > 0;
+      root.querySelectorAll('[data-single]').forEach(x => { x.hidden = rows.length > 0; });
+      root.querySelectorAll('[data-spl]').forEach(x => { x.hidden = !rows.length; });
       $('[data-add-split]').textContent = rows.length ? '＋ بخشِ دیگر' : '＋ تقسیم بینِ چند پروژه یا بابت';
       $('[data-rest]').innerHTML = !rows.length ? '' : left === 0 ? '<span class="tag t-ok">جمع درست است</span>' :
         left > 0 ? '<span class="tag t-warn">' + fmt(left) + ' هنوز تقسیم نشده</span>' : '<span class="tag t-bad">' + fmt(-left) + ' بیشتر از مبلغِ تراکنش</span>';
       return left;
     }
     function addSplit(s) {
-      const d = document.createElement('div'); d.className = 'fx-split';
-      d.innerHTML = '<input class="input money" data-sa dir="ltr" inputmode="numeric" placeholder="مبلغ" aria-label="مبلغ"><select data-sp aria-label="پروژه">' + options(t.opts.projects, s.project, 'بدون پروژه') +
-        '</select><select data-sc aria-label="بابت">' + options(t.opts.categories, s.category, 'بدون بابت') + '</select><input class="input" data-sn placeholder="توضیحِ این بخش (اختیاری)" maxlength="255" aria-label="توضیح"><button type="button" class="mini" data-del aria-label="حذفِ بخش">×</button>';
+      const d = document.createElement('tr'), amt = '<td class="edit" data-l="مبلغ"><input class="input money" data-sa dir="ltr" inputmode="numeric" placeholder="مبلغ" aria-label="مبلغِ بخش"></td>', no = '<td class="na">—</td>';
+      d.className = 'fx-split split-child';
+      d.innerHTML = '<td class="na" colspan="2"></td><td class="ds"><span class="split-mark">└</span> بخشی از همین تراکنش <button type="button" class="mini" data-del title="حذفِ این بخش" aria-label="حذفِ این بخش">×</button></td>' + (inn ? amt + no : no + amt) + '<td class="na"></td>' +
+        '<td class="edit" data-l="پروژه"><select class="rich-select" data-sp aria-label="پروژه">' + options(t.opts.projects, s.project, '—') + '</select></td><td class="edit" data-l="بابت"><select class="rich-select" data-sc aria-label="بابت">' + options(t.opts.categories, s.category, '—') +
+        '</select></td><td class="edit" data-l="توضیحات"><input class="input" data-sn placeholder="توضیحِ این بخش" maxlength="255" aria-label="توضیحِ بخش"></td>';
       box.append(d);
       d.querySelector('[data-sa]').value = s.amount ? fmt(Math.abs(s.amount)) : ''; d.querySelector('[data-sn]').value = s.note || '';
+      if (window.RichSelect) RichSelect.init(d);
       rest();
     }
     t.splits.forEach(addSplit); drawCats(); rest();
@@ -174,7 +182,7 @@
       addSplit({});
     };
     box.addEventListener('input', rest);
-    box.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { b.parentNode.remove(); rest(); } });
+    box.addEventListener('click', e => { const b = e.target.closest('[data-del]'); if (b) { b.closest('.fx-split').remove(); rest(); } });
     $('[data-x]').onclick = () => App.closeModal();
     root.querySelectorAll('[data-save]').forEach(s => { s.onclick = async e => {
       const btn = e.currentTarget, rows = [...box.children];

@@ -73,9 +73,11 @@ TOOLS = [
     {'name': 'tx_queue', 'description': 'صفِ تراکنش‌های بی‌تخصیص. group=true: یک ردیف برای هر طرفِ حساب (شبا/کارت/نام) با تعداد، جمع، سابقهٔ تخصیص و ids — کم‌مصرف‌تر.',
      'inputSchema': obj({'group': S('boolean'), 'limit': S('integer'), 'offset': S('integer'), 'bank': ANY, 'kind': S('string', 'in|out'),
                          'include_suggested': S('boolean')})},
-    {'name': 'tx_suggest', 'description': 'پیشنهادِ پروژه/بابت/توضیح یا تفکیک (فقط پیشنهاد؛ تأیید با کاربر). items=[{id, project, categories, note, why} یا {id, splits:[{amount, project, category, note}], why}]؛ rules=[{q|party|bank|ids, kind, min, max, from, to, project, categories, note, why}] روی همهٔ بی‌تخصیص‌های منطبق. dry_run برای rules.',
+    {'name': 'tx_suggest', 'description': 'پیشنهادِ پروژه/بابت/توضیح یا تفکیک (فقط پیشنهاد؛ تأیید با کاربر). items=[{id, project, categories, note, why} یا {id, splits:[{amount, project, category, note}], why} (splits روی تراکنشِ تفکیک‌شده = جایگزینیِ کلِ تفکیک)]؛ rules=[{q|party|bank|ids, kind, min, max, from, to, project, categories, note, why}] روی همهٔ بی‌تخصیص‌های منطبق. dry_run برای rules.',
      'inputSchema': obj({'items': ARR(), 'rules': ARR(), 'dry_run': S('boolean')})},
-    {'name': 'tx_query', 'description': 'جستجوی تراکنش‌ها (جدولِ فشرده، با ستونِ splits). split=true فقط تفکیک‌شده‌ها.',
+    {'name': 'tx_get', 'description': 'همه‌چیزِ یک تراکنش: شرحِ کامل، تخصیصِ ثبت‌شده، پیشنهادِ در انتظار، تاریخچه، و تراکنش‌های دیگرِ همان طرفِ حساب/پایانه با تخصیصشان.',
+     'inputSchema': obj({'id': S('integer'), 'ids': ARR(), 'history': S('integer', 'تعدادِ سابقه، پیش‌فرض 10')})},
+    {'name': 'tx_query', 'description': 'جستجوی تراکنش‌ها (project/categories/splits = ثبت‌شده؛ pending = پیشنهادِ تأییدنشده). split=true فقط تفکیک‌شده‌ها.',
      'inputSchema': obj({'q': S('string'), 'ids': ARR(), 'project': ANY, 'category': ANY, 'bank': ANY, 'from': S('string'), 'to': S('string'),
                          'kind': S('string', 'in|out'), 'unassigned': S('boolean'), 'split': S('boolean'), 'min': S('integer'), 'max': S('integer'),
                          'desc_len': S('integer'), 'limit': S('integer'), 'offset': S('integer')})},
@@ -89,8 +91,10 @@ TOOLS = [
      'inputSchema': obj({'project': ANY, 'projects': ARR(), 'all': S('boolean')})},
     {'name': 'tx_match', 'description': 'تطبیقِ یک واریز با فاکتورهای باز (پروژه‌ها از ورودی یا سابقهٔ همان طرفِ حساب) + splitsِ آماده برای tx_suggest.',
      'inputSchema': obj({'id': S('integer'), 'projects': ARR(), 'tolerance': S('number', 'نسبت، پیش‌فرض 0.01')}, ['id'])},
-    {'name': 'salaries', 'description': 'ماندهٔ حقوقِ همکاران (پرداخت‌ها از قدیمی‌ترین ماه کم می‌شوند). بدونِ colleague = همه؛ با colleague = ماه‌به‌ماه + پرداخت‌ها. month «1405-08» وضعیتِ همان ماه.',
+    {'name': 'salaries', 'description': 'ماندهٔ حقوقِ همکاران بدونِ colleague = همه؛ با colleague = ماه‌به‌ماه با فیش و پرداخت‌های هر ماه. month «1405-08» وضعیتِ همان ماه.',
      'inputSchema': obj({'colleague': ANY, 'month': S('string'), 'all': S('boolean', 'غیرفعال‌های تسویه‌شده هم'), 'limit': S('integer')})},
+    {'name': 'payroll_save', 'description': 'ثبت/اصلاحِ فیشِ حقوق. rows=[{colleague, month «1405-08», items:[{title, amount}]}]؛ items کلِ فیش را جایگزین می‌کند (کسورات منفی). پیش‌فرض dry_run؛ با undo برمی‌گردد.',
+     'inputSchema': obj({'rows': ARR(), 'dry_run': S('boolean', 'پیش‌فرض true')}, ['rows'])},
     {'name': 'project_account', 'description': 'حسابِ پروژه: فاکتور، دریافتی، هزینه، سود، طلب/پیش‌دریافت. بدونِ project = جدولِ همه (from/to)؛ با project = فاکتورها + گردشِ حساب.',
      'inputSchema': obj({'project': ANY, 'from': S('string'), 'to': S('string'), 'all': S('boolean'), 'limit': S('integer')})},
     {'name': 'finance_check', 'description': 'مغایرت‌های حسابداری: ماندهٔ بانک، تراکنشِ نامشخص، تفکیکِ ناقص، حقوقِ بیشتر/ثبت‌نشده/تکراری، پروژه، فاکتورِ بی‌پروژه.',
@@ -118,7 +122,7 @@ INSTRUCTIONS = (
     'رپورتاژ: type=رپورتاژ، status=done، done=تاریخِ انتشار، link=لینکِ رپورتاژ، fields: {انکر, لینک (لینکِ هدف؛ چندتا با خطِ جدید), رسانه, هزینه}. '
     'تراکنش‌ها: فقط پیشنهاد (tx_queue → tx_suggest)؛ ثبتِ مستقیم نداریم. صفِ بزرگ: tx_queue(group=true) و tx_suggest(rules). '
     'واریزِ چندفاکتوری: tx_match → tx_suggest با splits. گزارش: finance_stats (تفکیک‌آگاه)، invoices_query، receivables، finance_months. '
-    'حساب‌ها: salaries (ماندهٔ حقوق)، project_account (حسابِ پروژه)، finance_check (مغایرت‌ها — اول این را ببین).'
+    'یک تراکنش با همهٔ جزئیات: tx_get. حساب‌ها: salaries (ماندهٔ حقوق)، payroll_save (فیشِ حقوق)، project_account (حسابِ پروژه)، finance_check (مغایرت‌ها — اول این را ببین).'
 )
 
 
@@ -233,9 +237,9 @@ HANDLERS = {
     'stats': RP.stats, 'project_health': RP.project_health, 'team_report': RP.team_report,
     'reports_query': RP.reports_query, 'report_get': RP.report_get, 'report_create': RP.report_create,
     'report_update': RP.report_update,
-    'tx_queue': F.tx_queue, 'tx_suggest': F.tx_suggest, 'tx_query': F.tx_query, 'finance_stats': F.finance_stats,
+    'tx_queue': F.tx_queue, 'tx_suggest': F.tx_suggest, 'tx_query': F.tx_query, 'tx_get': F.tx_get, 'finance_stats': F.finance_stats,
     'invoices_query': F.invoices_query, 'receivables': F.receivables, 'tx_match': F.tx_match,
-    'salaries': F.salaries, 'project_account': F.project_account, 'finance_check': F.finance_check,
+    'salaries': F.salaries, 'payroll_save': F.payroll_save, 'project_account': F.project_account, 'finance_check': F.finance_check,
     'finance_months': F.finance_months,
 }
 

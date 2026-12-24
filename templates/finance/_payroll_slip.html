@@ -1,0 +1,8 @@
+{% load seo_extras %}{% comment %}زیرِ ردیفِ یک ماه در حقوقِ همکار (`?partial=month`): فیشِ حقوق + تراکنش‌هایی که آن را پرداخت کرده‌اند.{% endcomment %}
+{% if m %}<div class="fx-slip">
+  <div class="fx-sl-h"><h4>فیشِ حقوقِ {{ m.name }} {{ m.key.0|fa_digits }}</h4><a class="btn btn-sm" href="{% url 'finance:payroll_edit_page' m.id %}">ویرایشِ فیش</a></div>
+  <div class="fx-sl">{% for i in m.items %}<span><small>{{ i.title }}</small><b>{{ i.amount|money }}</b></span>{% endfor %}<span class="sum"><small>جمعِ حقوق</small><b>{{ m.owed|money }}</b></span></div>
+  <div class="fx-sl-h"><h4>پرداخت‌های این ماه</h4>{% if m.open %}<span class="tag t-bad">{{ m.open|money }} هنوز پرداختی ندارد</span>{% else %}<span class="tag t-ok">تسویه</span>{% endif %}</div>
+  {% include "finance/_tx_table.html" with empty="هیچ تراکنشی برای این ماه پیدا نشد." %}
+  {% if credit %}<p class="fx-foot">{{ credit|money }} از کسوراتِ ماه‌های دیگر کم شده.</p>{% endif %}
+</div>{% else %}<div class="fx-empty">برای این ماه حقوقی ثبت نشده.</div>{% endif %}

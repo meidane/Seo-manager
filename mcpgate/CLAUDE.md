@@ -41,7 +41,7 @@ OpenAI/Anthropic در دسترس نیستند). **عمداً بدونِ محدو
 ابزارها در `panel/registry.py` (`TOOLS` با توضیحِ کوتاه + `INSTRUCTIONS` که قالبِ ردیفِ تسک را یک‌جا می‌گوید + `HANDLERS`):
 `panel_info`, `find`, `tasks_query/task_get/tasks_save/tasks_update_where/tasks_delete/tasks_restore/task_comment/task_review`,
 `projects_query/project_get/project_save`, `import_inspect/import_tasks`, `stats/project_health/team_report`,
-`reports_query/report_get/report_create/report_update`, `tx_queue/tx_suggest/tx_query/finance_stats/invoices_query/receivables/tx_match`, `salaries/project_account/finance_check/finance_months`, `actions_list/undo`.
+`reports_query/report_get/report_create/report_update`, `tx_queue/tx_suggest/tx_query/tx_get/finance_stats/invoices_query/receivables/tx_match`, `salaries/payroll_save/project_account/finance_check/finance_months`, `actions_list/undo`.
 - **اجراکننده:** `MCPGate.user` (اولین کسی که صفحهٔ `/settings/mcp/` را باز کرد؛ وگرنه مالک). `panel/ctx.fake_request` یک درخواستِ
   ساختگی با user/organization/membership می‌سازد تا **کدِ موجودِ پنل** (`tasks.api.apply_fields`، `_custom_fields_error`، ویوهای
   `task_review`/`task_comments` با `ctx.call_view`) عیناً اجرا شود — منطقِ ذخیره تکرار نشده. `registry.run` سازمانِ جاری را ست می‌کند.
@@ -72,6 +72,9 @@ OpenAI/Anthropic در دسترس نیستند). **عمداً بدونِ محدو
     ساختِ TransactionSplitها (`tx_suggest._apply_splits`، پروژه/بابتِ والد پاک می‌شود). روی تراکنشِ تخصیص‌دار هم مجاز است.
   - **فاکتور:** `invoices_query` (ردیف‌ها + ماندهٔ باز FIFO روی دریافتیِ تفکیک‌آگاهِ پروژه)، `receivables`،
     `tx_match` (پروژه‌های محتمل از ورودی/سابقهٔ طرفِ حساب → ترکیبِ تا ۴ فاکتورِ باز ≈ مبلغ → `suggest_splits`).
+  - **`tx_get`** = همه‌چیزِ یک تراکنش (پیشنهادِ در انتظار، تاریخچه، سابقهٔ همان طرف/پایانه). در `tx_query` هم `pending` جداست؛ بقیهٔ ستون‌ها ثبت‌شده‌اند.
+  - **`payroll_save`** فیشِ حقوق را می‌نویسد (پیش‌فرض dry_run، با undo). رکوردِ تازه را قبل از `note_create` با `refresh_from_db` بخوان، وگرنه
+    undo به‌خاطرِ int/Decimal آن را «دستی‌عوض‌شده» می‌بیند.
   - **حساب‌ها (فقط خواندنی):** `salaries`، `project_account`، `finance_check`، `finance_months` — همان `finance/accounts.py` و `checks.py`ِ صفحه‌ها.
   - `finance_stats` و `tx_query` تفکیک‌آگاه‌اند (`finance/alloc.py`)؛ by دوبعدی («category,month»).
 
